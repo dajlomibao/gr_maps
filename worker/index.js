@@ -105,7 +105,9 @@ async function supabase(
             response.status
         );
 
-        throw new Error("Database request failed");
+        throw new Error(
+            "Database request failed: HTTP " + response.status
+        );
     }
 
     if (response.status === 204) {
@@ -343,7 +345,7 @@ async function handleBoardAPI(request, env, path) {
             path === "/health" &&
             request.method === "GET"
         ) {
-            return healthCheck(env);
+            return await healthCheck(env);
         }
 
         if (request.method !== "POST") {
@@ -421,7 +423,8 @@ async function handleBoardAPI(request, env, path) {
         console.error("Board API error:", error.message);
 
         return json({
-            error: "Server or database request failed"
+            error: "Server or database request failed",
+            description: error.message
         }, 500);
     }
 }

@@ -1,3 +1,6 @@
+import { renderBoard } from "./board-renderer.js";
+import mapLayout from "../map-layout.json";
+
 const MAPS = {
     goldrush: "Goldrush — Sandy Maze",
     dunerush: "Dunerush — Lost City",
@@ -89,7 +92,7 @@ export async function submitBoardModal(
     }
 
     ctx.waitUntil(
-        validateBoard(
+        generateBoard(
             interaction,
             env,
             loadBoard,
@@ -105,7 +108,207 @@ export async function submitBoardModal(
     });
 }
 
-async function validateBoard(
+function webhookUrl(interaction) {
+    return (
+        "https://discord.com/api/v10/webhooks/" +
+        interaction.application_id + "/" +
+        interaction.token
+    );
+}
+
+async function updatePrivate(interaction, content) {
+    const response = await fetch(
+        webhookUrl(interaction) + "/messages/@original",
+        {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                content,
+                allowed_mentions: { parse: [] }
+            })
+        }
+    );
+
+    if (!response.ok) {
+        console.error(
+            "Private response failed:",
+            response.status
+        );
+    }
+}
+
+function formatTimestamp() {
+    return new Intl.DateTimeFormat("en-PH", {
+        timeZone: "Asia/Manila",
+        dateStyle: "medium",
+        timeStyle: "short"
+    }).format(new Date()) + " PHT";
+}
+
+function safeText(value) {
+    return String(value)
+        .replace(/[\r\n]/g, " ")
+        .replace(/([\\`*_~|>])/g, "\\$1");
+}
+
+function buildDescription(board, map, day, timestamp) {
+    const layout = mapLayout.maps[map];
+
+    const tiles = new Map(
+        layout.tiles.map(tile => [
+            String(tile.id),
+            tile
+        ])
+    );
+
+    const targets = board.markers
+        .filter(marker =>
+            marker.marker_type === "target"
+        )
+        .sort((a, b) => a.priority - b.priority);
+
+    const redX = board.markers.filter(
+        marker => marker.marker_type === "red_x"
+    ).length;
+
+    const lines = [
+        "**Map:** " + MAPS[map]
+    ];
+
+    if (
+        map === "goldrush" ||
+        map === "dunerush"
+    ) {
+        lines.push("**Mirage day:** " + day);
+    }
+
+    lines.push(
+        "**Targets:** " + targets.length,
+        "**Red X markers:** " + redX,
+        "",
+        "**Target priorities**"
+    );
+
+    if (!targets.length) {
+        lines.push("No targets marked.");
+    } else {
+        for (const marker of targets.slice(0, 20)) {
+            const tile = tiles.get(
+                String(marker.tile_id)
+            );
+
+            lines.push(
+                marker.priority + ". " +
+                safeText(tile?.type || "Territory") +
+                " #" + marker.tile_id
+            );
+        }
+
+        if (targets.length > 20) {
+            lines.push(
+                "... and " +
+                (targets.length - 20) +
+                " more targets."
+            );
+        }
+    }
+
+    lines.push(
+        "",
+        "**Snapshot:** " + timestamp
+    );
+
+    return lines.join("\n");
+}
+
+async function postBoard(
+    interaction,
+    env,
+    board,
+    map,
+    day,
+    png,
+    timestamp
+) {
+    if (!env.DISCORD_TOKEN) {
+        throw new Error("Discord bot token unavailable");
+    }
+
+    const filename = map + "-alliance-board.png";
+
+    const payload = {
+        embeds: [{
+            title: safeText(board.board_name),
+            description: buildDescription(
+                board,
+                map,
+                day,
+                timestamp
+            ),
+            color: 0xE8BD43,
+            image: {
+                url: "attachment://" + filename
+            },
+            footer: {
+                text:
+                    "Goldrush Maps • Saved alliance snapshot"
+            }
+        }],
+        attachments: [{
+            id: 0,
+            filename
+        }],
+        allowed_mentions: {
+            parse: []
+        }
+    };
+
+    const form = new FormData();
+
+    form.append(
+        "payload_json",
+        JSON.stringify(payload)
+    );
+
+    form.append(
+        "files[0]",
+        new Blob([png], {
+            type: "image/png"
+        }),
+        filename
+    );
+
+    const response = await fetch(
+        "https://discord.com/api/v10/channels/" +
+        interaction.channel_id + "/messages",
+        {
+            method: "POST",
+            headers: {
+                Authorization:
+                    "Bot " + env.DISCORD_TOKEN.trim()
+            },
+            body: form
+        }
+    );
+
+    if (!response.ok) {
+        console.error(
+            "Discord attachment failed:",
+            response.status
+        );
+
+        throw new Error(
+            "Discord upload failed: HTTP " +
+            response.status
+        );
+    }
+
+    return await response.json();
+}
+
+async function generateBoard(
     interaction,
     env,
     loadBoard,
@@ -113,8 +316,6 @@ async function validateBoard(
     map,
     day
 ) {
-    let content;
-
     try {
         const request = new Request(
             "https://internal/boards/load",
@@ -130,59 +331,84 @@ async function validateBoard(
             }
         );
 
-        const response = await loadBoard(request, env);
+        const response = await loadBoard(
+            request,
+            env
+        );
+
         const board = await response.json();
 
         if (response.status === 401) {
-            content = "Invalid alliance access code.";
-        } else if (!response.ok || !board.success) {
-            content = "Unable to load the alliance board.";
-        } else {
-            const targets = board.markers.filter(
-                marker => marker.marker_type === "target"
-            ).length;
-
-            const redX = board.markers.filter(
-                marker => marker.marker_type === "red_x"
-            ).length;
-
-            content = [
-                "**Alliance board verified!**",
-                "",
-                `Alliance: ${board.board_name}`,
-                `Map: ${MAPS[map]}`,
-                `Mirage day: ${day}`,
-                `Saved territory records: ${board.territories.length}`,
-                `Targets: ${targets}`,
-                `Red X markers: ${redX}`,
-                "",
-                "Stage 7A: Database validation successful."
-            ].join("\n");
+            await updatePrivate(
+                interaction,
+                "Invalid alliance access code."
+            );
+            return;
         }
-    } catch {
-        content = "Unable to load the alliance board. Try again.";
-    }
 
-    const endpoint =
-        "https://discord.com/api/v10/webhooks/" +
-        interaction.application_id + "/" +
-        interaction.token + "/messages/@original";
+        if (!response.ok || !board.success) {
+            await updatePrivate(
+                interaction,
+                "Unable to load the alliance board."
+            );
+            return;
+        }
 
-    const response = await fetch(endpoint, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            content,
-            allowed_mentions: { parse: [] }
-        })
-    });
+        const timestamp = formatTimestamp();
 
-    if (!response.ok) {
+        await updatePrivate(
+            interaction,
+            "Alliance verified. Generating map snapshot..."
+        );
+
+        const png = await renderBoard(
+            env,
+            board,
+            day
+        );
+
+        if (!png || !png.byteLength) {
+            throw new Error("Empty screenshot");
+        }
+
+        if (png.byteLength > 9 * 1024 * 1024) {
+            throw new Error(
+                "Screenshot exceeds upload size limit"
+            );
+        }
+
+        const message = await postBoard(
+            interaction,
+            env,
+            board,
+            map,
+            day,
+            png,
+            timestamp
+        );
+
+        const messageUrl =
+            "https://discord.com/channels/" +
+            interaction.guild_id + "/" +
+            interaction.channel_id + "/" +
+            message.id;
+
+        await updatePrivate(
+            interaction,
+            "Map snapshot posted successfully!\n" +
+            "[View posted map](" + messageUrl + ")"
+        );
+
+    } catch (error) {
         console.error(
-            "Board response failed:",
-            response.status
+            "Board generation failed:",
+            error.message
+        );
+
+        await updatePrivate(
+            interaction,
+            "Unable to generate or post the map snapshot. " +
+            "Please try again later."
         );
     }
 }

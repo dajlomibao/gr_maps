@@ -42,7 +42,10 @@ export async function authenticateDiscord() {
     });
 
     if (!response.ok) {
-        throw new Error("Discord token exchange failed");
+        throw new Error(
+            "Token exchange failed (HTTP " +
+            response.status + ")"
+        );
     }
 
     const { access_token } = await response.json();

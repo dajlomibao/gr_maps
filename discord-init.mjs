@@ -34,7 +34,7 @@ async function initialize() {
         console.error("Discord authentication:", error);
 
         status.textContent =
-            "Discord connection failed — local mode";
+        "Discord connection failed: " + error.message;
 
         status.style.color = "#ed4245";
     }

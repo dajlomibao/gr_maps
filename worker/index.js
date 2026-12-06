@@ -7,6 +7,54 @@ const MAP_URL = "https://dajlomibao.github.io/gr_maps/";
 
 const encoder = new TextEncoder();
 
+async function exchangeDiscordToken(request, env) {
+    try {
+        const { code } = await request.json();
+
+        if (typeof code !== "string" || !code) {
+            return json({ error: "Missing authorization code" }, 400);
+        }
+
+        const response = await fetch(
+            "https://discord.com/api/v10/oauth2/token",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type":
+                        "application/x-www-form-urlencoded"
+                },
+                body: new URLSearchParams({
+                    client_id: APPLICATION_ID,
+                    client_secret: env.DISCORD_CLIENT_SECRET,
+                    grant_type: "authorization_code",
+                    code: code
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            return json({
+                error: "Discord authorization failed"
+            }, 401);
+        }
+
+        return Response.json({
+            access_token: result.access_token
+        }, {
+            headers: {
+                "Cache-Control": "no-store"
+            }
+        });
+
+    } catch {
+        return json({
+            error: "Authentication failed"
+        }, 500);
+    }
+}
+
 function hexToBytes(hex) {
     return Uint8Array.from(
         hex.match(/.{2}/g).map(byte => parseInt(byte, 16))
@@ -93,6 +141,17 @@ function mapResponse(mode) {
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
+
+        if (
+            request.method === "POST" &&
+            (
+                url.pathname === "/token" ||
+                url.pathname === "/api/token"
+            )
+        ) {
+            return exchangeDiscordToken(request, env);
+        }
+
         
         if (request.method === "GET" && url.pathname === "/") {
             return json({

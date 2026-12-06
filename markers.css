@@ -1,0 +1,102 @@
+.marker-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0;
+}
+
+.marker-toolbar button,
+.target-priority button {
+    background: #242832;
+    color: #fff;
+    border: 1px solid #626774;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.marker-toolbar button[aria-pressed="true"] {
+    background: #e8bd43;
+    color: #171717;
+    border-color: #ffe18a;
+    font-weight: 700;
+}
+
+.marker-toolbar button:disabled,
+.target-priority button:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.marker-target-label {
+    fill: #ffda44;
+    font-family: Arial, sans-serif;
+    font-weight: 800;
+    text-anchor: middle;
+    dominant-baseline: central;
+}
+
+.tactical-marker {
+    pointer-events: none;
+}
+
+.target-priority {
+    background: rgba(20, 24, 32, .94);
+    color: #fff;
+    border: 1px solid #626774;
+    border-radius: 8px;
+    padding: 8px;
+    font-size: 12px;
+}
+
+.target-priority summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: #ffda44;
+}
+
+#target-list {
+    display: grid;
+    gap: 5px;
+    max-height: 150px;
+    overflow-y: auto;
+    margin-top: 8px;
+}
+
+.target-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.target-number {
+    display: grid;
+    place-items: center;
+    min-width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    background: #ffda44;
+    color: #171717;
+    font-weight: 800;
+}
+
+.target-row .target-name {
+    flex: 1;
+    text-align: left;
+}
+
+.target-empty {
+    opacity: .7;
+    padding: 5px;
+}
+
+.marker-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    cursor: pointer;
+}

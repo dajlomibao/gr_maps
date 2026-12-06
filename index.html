@@ -14,6 +14,7 @@
 
     <link rel="stylesheet" href="./map.css">
     <link rel="stylesheet" href="./standalone.css">
+    <link rel="stylesheet" href="./markers.css">
 </head>
 
 <body class="map-page">
@@ -108,6 +109,64 @@
                  role="group"
                  aria-label="Territory owner">
             </div>
+
+            <div class="marker-toolbar">
+
+                <button type="button"
+                        data-marker-tool="paint"
+                        aria-pressed="true">
+                    🎨 Team colors
+                </button>
+
+                <button type="button"
+                        data-marker-tool="target"
+                        aria-pressed="false">
+                    ◎ Target
+                </button>
+
+                <button type="button"
+                        data-marker-tool="red_x"
+                        aria-pressed="false">
+                    ❌ Red X
+                </button>
+
+                <button type="button"
+                        data-marker-tool="erase"
+                        aria-pressed="false">
+                    Remove marker
+                </button>
+
+                <button id="undo-marker" type="button" disabled>
+                    Undo marker
+                </button>
+
+                <button id="clear-markers" type="button" disabled>
+                    Clear markers
+                </button>
+
+                <label>
+                    <input id="show-markers"
+                        type="checkbox"
+                        checked>
+                    Show markers
+                </label>
+
+            </div>
+
+            <details class="target-priority">
+
+                <summary>
+                    ◎ Target Priority
+                    (<span id="target-count">0</span>)
+                </summary>
+
+                <div id="target-list"></div>
+
+                <p id="marker-status" role="status">
+                    Markers saved on this device.
+                </p>
+
+            </details>
 
             <p class="map-help">
                 Choose a color, then click a territory.

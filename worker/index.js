@@ -103,7 +103,11 @@ async function supabase(
 
     if (response.status === 204) return null;
 
-    return response.json();
+    const responseBody = await response.text();
+
+    return responseBody.trim()
+        ? JSON.parse(responseBody)
+        : null;
 }
 
 // BOARD AUTHORIZATION
@@ -874,7 +878,7 @@ export default {
                 application: "Goldrush Maps",
                 application_id: APPLICATION_ID,
                 map: MAP_URL,
-                version: "2.2"
+                version: "2.3"
             });
         }
 

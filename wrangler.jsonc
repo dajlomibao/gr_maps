@@ -1,0 +1,7 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "gr-maps",
+    "main": "worker/index.js",
+    "compatibility_date": "2026-12-06",
+    "workers_dev": true
+}

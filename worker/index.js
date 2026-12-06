@@ -94,6 +94,74 @@ export default {
     async fetch(request, env) {
         const url = new URL(request.url);
 
+                // Temporary slash command registration
+        if (url.pathname === "/register") {
+            if (request.method !== "POST") {
+                return new Response("Method Not Allowed", {
+                    status: 405
+                });
+            }
+
+            if (
+                !env.SETUP_KEY ||
+                request.headers.get("Authorization") !==
+                    `Bearer ${env.SETUP_KEY}`
+            ) {
+                return new Response("Unauthorized", {
+                    status: 401
+                });
+            }
+
+            if (!env.DISCORD_TOKEN) {
+                return json({
+                    error: "DISCORD_TOKEN secret is missing"
+                }, 500);
+            }
+
+            const GUILD_ID = "1544073416582107168";
+
+            const commands = [
+                {
+                    name: "map",
+                    description: "Open the territory planner"
+                },
+                {
+                    name: "goldrush",
+                    description: "Open the Goldrush map"
+                },
+                {
+                    name: "dunerush",
+                    description: "Open the Dunerush map"
+                },
+                {
+                    name: "ping",
+                    description: "Check if the bot is working"
+                },
+                {
+                    name: "help",
+                    description: "Show available commands"
+                }
+            ];
+
+            const response = await fetch(
+                `https://discord.com/api/v10/applications/${APPLICATION_ID}/guilds/${GUILD_ID}/commands`,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Authorization": `Bot ${env.DISCORD_TOKEN}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(commands)
+                }
+            );
+
+            return json({
+                success: response.ok,
+                status: response.status,
+                result: await response.json()
+            }, response.ok ? 200 : 502);
+        }
+
         if (request.method === "GET" && url.pathname === "/") {
             return json({
                 status: "online",

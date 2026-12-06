@@ -1,3 +1,4 @@
+import mapLayout from "../map-layout.json";
 const APPLICATION_ID = "1578962170446745790";
 
 const PUBLIC_KEY =
@@ -68,7 +69,8 @@ async function supabase(
     env,
     path,
     method = "GET",
-    body = undefined
+    body = undefined,
+    prefer = "return=representation"
 ) {
     const baseUrl = env.SUPABASE_URL?.replace(/\/+$/, "");
     const key = env.SUPABASE_SERVICE_KEY?.trim();
@@ -84,7 +86,7 @@ async function supabase(
     const headers = {
         "apikey": key,
         "Content-Type": "application/json",
-        "Prefer": "return=representation"
+        "Prefer": prefer
     };
 
     // Support legacy service_role JWT keys.
@@ -324,6 +326,101 @@ async function loadBoard(request, env) {
 // ==========================================
 // DATABASE HEALTH CHECK
 // ==========================================
+// ==========================================
+// SAVE SHARED TERRITORY
+// ==========================================
+
+async function saveTerritory(request, env) {
+
+    const {
+        access_code,
+        map_key,
+        tile_id,
+        team_id
+    } = await request.json();
+
+    // Validate map type.
+
+    if (!MAP_KEYS.includes(map_key)) {
+        return json({
+            error: "Invalid map type"
+        }, 400);
+    }
+
+    const map = mapLayout.maps[map_key];
+
+    // Validate territory ID.
+
+    if (
+        typeof tile_id !== "string" &&
+        typeof tile_id !== "number"
+    ) {
+        return json({
+            error: "Invalid territory ID"
+        }, 400);
+    }
+
+    const tile = map.tiles.find(
+        item => String(item.id) === String(tile_id)
+    );
+
+    if (!tile) {
+        return json({
+            error: "Territory does not exist on this map"
+        }, 400);
+    }
+
+    // Validate team color.
+
+    if (
+        !Number.isInteger(team_id) ||
+        !map.teams.some(team => team.id === team_id)
+    ) {
+        return json({
+            error: "Invalid team for this map"
+        }, 400);
+    }
+
+    // Authorize alliance access.
+
+    const board = await findBoard(
+        env,
+        access_code
+    );
+
+    if (!board) {
+        return json({
+            error: "Invalid alliance access code"
+        }, 401);
+    }
+
+    // Insert or update only the selected territory.
+
+    const rows = await supabase(
+        env,
+        "board_territories" +
+        "?on_conflict=board_id,map_key,tile_id",
+        "POST",
+        {
+            board_id: board.board_id,
+            map_key: map_key,
+            tile_id: String(tile.id),
+            team_id: team_id,
+            updated_at: new Date().toISOString()
+        },
+        "resolution=merge-duplicates,return=representation"
+    );
+
+    return json({
+        success: true,
+        board_id: board.board_id,
+        map_key: map_key,
+        tile_id: String(tile.id),
+        team_id: team_id,
+        updated_at: rows[0].updated_at
+    });
+}
+
 
 async function healthCheck(env) {
     await supabase(
@@ -414,6 +511,11 @@ async function handleBoardAPI(request, env, path) {
 
             case "/boards/load":
                 return await loadBoard(
+                    validatedRequest, env
+                );
+
+            case "/boards/territory/save":
+                return await saveTerritory(
                     validatedRequest, env
                 );
 

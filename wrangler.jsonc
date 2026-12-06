@@ -4,6 +4,10 @@
     "main": "worker/index.js",
     "compatibility_date": "2026-12-06",
     "workers_dev": true,
+    "keep_vars": true,
+    "vars": {
+        "SUPABASE_URL": "https://omtzyntmbedirocesrfi.supabase.co"
+    },
     "ratelimits": [
         {
             "name": "BOARD_CREATE_LIMITER",

@@ -73,8 +73,12 @@ async function supabase(
     const baseUrl = env.SUPABASE_URL?.replace(/\/+$/, "");
     const key = env.SUPABASE_SERVICE_KEY?.trim();
 
-    if (!baseUrl || !key) {
-        throw new Error("Supabase configuration missing");
+    if (!baseUrl) {
+        throw new Error("SUPABASE_URL is missing");
+    }
+
+    if (!key) {
+        throw new Error("SUPABASE_SERVICE_KEY is missing");
     }
 
     const headers = {

@@ -17,5 +17,9 @@
                 "period": 60
             }
         }
-    ]
+    ],
+    "browser": {
+        "binding": "BROWSER"
+    }
+    
 }

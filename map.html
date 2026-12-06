@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Goldrush Maps</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="./map.css">
+    <link rel="stylesheet" href="./standalone.css">
+</head>
+
+<body class="map-page">
+
+    <main id="main" class="map-layout" aria-label="Territory map">
+
+        <section class="map-controls" aria-label="Map controls">
+
+            <div class="map-toolbar">
+
+                <div class="map-tabs" role="tablist" aria-label="Map mode">
+
+                    <button id="goldrush-tab"
+                            role="tab"
+                            aria-selected="true"
+                            aria-controls="map-panel"
+                            data-mode="goldrush"
+                            type="button">
+                        Goldrush
+                    </button>
+
+                    <button id="dunerush-tab"
+                            role="tab"
+                            aria-selected="false"
+                            aria-controls="map-panel"
+                            tabindex="-1"
+                            data-mode="dunerush"
+                            type="button">
+                        Dunerush
+                    </button>
+
+                </div>
+
+                <div class="map-selectors">
+
+                    <label>
+                        Map theme
+                        <select id="map-theme">
+                            <option value="sandy">Sandy Maze / Lost City</option>
+                            <option value="island">Island / Clams</option>
+                        </select>
+                    </label>
+
+                    <label>
+                        Mirage sites
+                        <select id="map-day">
+                            <option value="1">Day 1</option>
+                            <option value="2">Day 2</option>
+                            <option value="3">Day 3</option>
+                            <option value="4">Day 4</option>
+                            <option value="5">Day 5</option>
+                            <option value="6">Day 6</option>
+                        </select>
+                    </label>
+
+                </div>
+
+                <div class="map-actions">
+
+                    <button id="undo" type="button" disabled>
+                        Undo
+                    </button>
+
+                    <button id="clear-map" type="button">
+                        Clear map
+                    </button>
+
+                    <span class="map-action-divider" aria-hidden="true"></span>
+
+                    <button id="zoom-out" type="button" aria-label="Zoom out">
+                        −
+                    </button>
+
+                    <output id="zoom-label" aria-label="Zoom level">
+                        100%
+                    </output>
+
+                    <button id="zoom-in" type="button" aria-label="Zoom in">
+                        +
+                    </button>
+
+                    <button id="fit-map" type="button">
+                        Fit map
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div id="team-palette"
+                 class="team-palette"
+                 role="group"
+                 aria-label="Territory owner">
+            </div>
+
+            <p class="map-help">
+                Choose a color, then click a territory.
+                Select Unoccupied to erase.
+                Zoom in to mark smaller tiles.
+                Mirage buildings mark the listed sites.
+                Choose Day 1–6 to show that day's sites.
+            </p>
+
+        </section>
+
+        <section id="map-panel"
+                 role="tabpanel"
+                 aria-labelledby="goldrush-tab"
+                 class="map-panel">
+
+            <div class="map-summary">
+
+                <p id="map-summary">Loading map…</p>
+
+                <p id="save-status" role="status">
+                    Saved on this device
+                </p>
+
+            </div>
+
+            <div id="map-viewport"
+                 class="map-viewport"
+                 tabindex="0"
+                 aria-label="Map viewport. Use zoom controls to enlarge the map and scroll to explore.">
+
+                <div id="map-stage" class="map-stage"></div>
+
+            </div>
+
+            <p id="tile-status"
+               class="tile-status"
+               aria-live="polite">
+                Select a territory to mark its owner.
+            </p>
+
+        </section>
+
+        <footer class="map-credits">
+            Original companion by
+            <a href="https://github.com/kenzkunz/tatari-companion"
+               target="_blank"
+               rel="noopener noreferrer">kenzkunz</a>
+            for SilkRoad Community.
+            Special thanks to snivvy and ArtiarYT.
+            <br>
+            Unofficial fan-made tool. Not affiliated with Farlight Games.
+        </footer>
+
+    </main>
+
+    <script type="module" src="./map.mjs"></script>
+
+</body>
+</html>

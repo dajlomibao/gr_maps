@@ -1,0 +1,160 @@
+
+/* Global reset */
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+}
+
+body {
+    font-family: Poppins, system-ui, sans-serif;
+}
+
+button,
+select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+/* Standalone background */
+
+body.map-page {
+    background: #ffbd24 url('./assets/background02.webp')
+                center top / cover fixed no-repeat;
+    color: #282625;
+}
+
+/* Application layout */
+
+.map-page .map-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    width: 100%;
+    min-height: 100dvh;
+
+    margin: 0;
+    padding: 12px;
+}
+
+/* Map controls */
+
+.map-layout .map-controls {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 12px;
+}
+
+.map-layout .map-toolbar {
+    gap: 10px;
+}
+
+.map-layout .team-palette {
+    margin: 12px 0 8px;
+}
+
+/* Map panel */
+
+.map-layout .map-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 12px;
+}
+
+.map-layout .map-summary {
+    flex-shrink: 0;
+    margin-bottom: 8px;
+}
+
+/* Interactive map viewport */
+
+.map-layout .map-viewport {
+    flex: 1;
+
+    width: 100%;
+    height: auto;
+    min-height: 350px;
+
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.map-layout .map-stage {
+    padding: 20px;
+}
+
+.map-layout .tile-status {
+    flex-shrink: 0;
+    margin: 8px 0 0;
+}
+
+/* Compact attribution */
+
+.map-credits {
+    flex-shrink: 0;
+    padding: 4px 8px;
+
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.5;
+    color: #282625;
+}
+
+.map-credits a {
+    color: inherit;
+    font-weight: 600;
+}
+
+/* Smaller screens */
+
+@media (max-width: 800px) {
+
+    .map-page .map-layout {
+        padding: 8px;
+        gap: 8px;
+    }
+
+    .map-layout .map-controls,
+    .map-layout .map-panel {
+        padding: 10px;
+    }
+
+    .map-layout .map-viewport {
+        min-height: 350px;
+    }
+
+    .map-layout .map-help {
+        font-size: 10px;
+    }
+
+}
+
+/* Desktop: fit within the application window */
+
+@media (min-width: 801px) and (min-height: 650px) {
+
+    .map-page .map-layout {
+        height: 100dvh;
+    }
+
+    .map-layout .map-viewport {
+        min-height: 0;
+    }
+
+}

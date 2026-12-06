@@ -2,7 +2,7 @@ import {
     isShared,
     canEditShared,
     saveSharedMarkers
-} from "./sync.mjs?v=7";
+} from "./sync.mjs?v=9";
 
 const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -23,6 +23,7 @@ const history = Object.fromEntries(
 );
 
 let sharedMarkers = {};
+const drawnMarkers = new WeakMap();
 let tool = "paint";
 let visible = true;
 let context = null;
@@ -213,6 +214,16 @@ function drawMarker(tile, record) {
     const node = context.nodes.get(tile.id);
 
     if (!node) return;
+
+    const signature = visible && record
+        ? JSON.stringify(record)
+        : "";
+
+    if (drawnMarkers.get(node.group) === signature) {
+        return;
+    }
+
+    drawnMarkers.set(node.group, signature);
 
     node.group.querySelector(".tactical-marker")?.remove();
 

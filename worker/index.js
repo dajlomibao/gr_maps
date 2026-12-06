@@ -142,7 +142,9 @@ export default {
                     });
 
                 case "map":
-                    return mapResponse();
+                    return json({
+                        type: 12
+                    });
 
                 case "goldrush":
                     return mapResponse("goldrush");

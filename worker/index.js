@@ -7,64 +7,6 @@ const MAP_URL = "https://dajlomibao.github.io/gr_maps/";
 
 const encoder = new TextEncoder();
 
-async function exchangeDiscordToken(request, env) {
-    try {
-        const { code } = await request.json();
-
-        if (typeof code !== "string" || !code) {
-            return json({ error: "Missing authorization code" }, 400);
-        }
-
-        const response = await fetch(
-            "https://discord.com/api/v10/oauth2/token",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type":
-                        "application/x-www-form-urlencoded"
-                },
-                body: new URLSearchParams({
-                    client_id: APPLICATION_ID,
-                    client_secret: env.DISCORD_CLIENT_SECRET,
-                    grant_type: "authorization_code",
-                    code: code
-                })
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            console.error(
-                "Discord OAuth2 error:",
-                response.status,
-                result.error,
-                result.error_description
-            );
-
-            return json({
-                error: result.error || "unknown_error",
-                description: result.error_description ||
-                    "No description provided",
-                discord_status: response.status
-            }, 401);
-        }
-
-        return Response.json({
-            access_token: result.access_token
-        }, {
-            headers: {
-                "Cache-Control": "no-store"
-            }
-        });
-
-    } catch {
-        return json({
-            error: "Authentication failed"
-        }, 500);
-    }
-}
-
 function hexToBytes(hex) {
     return Uint8Array.from(
         hex.match(/.{2}/g).map(byte => parseInt(byte, 16))
@@ -152,17 +94,7 @@ export default {
     async fetch(request, env) {
         const url = new URL(request.url);
 
-        if (
-            request.method === "POST" &&
-            (
-                url.pathname === "/token" ||
-                url.pathname === "/api/token"
-            )
-        ) {
-            return exchangeDiscordToken(request, env);
-        }
-
-        
+        // Worker health check
         if (request.method === "GET" && url.pathname === "/") {
             return json({
                 status: "online",
@@ -172,18 +104,28 @@ export default {
             });
         }
 
+        // Future alliance board API routes will go here.
+
+        // Discord interactions endpoint
         if (url.pathname !== "/interactions") {
-            return new Response("Not Found", { status: 404 });
+            return new Response("Not Found", {
+                status: 404
+            });
         }
 
         if (request.method !== "POST") {
-            return new Response("Method Not Allowed", { status: 405 });
+            return new Response("Method Not Allowed", {
+                status: 405
+            });
         }
 
         const body = await request.text();
 
+        // Verify Discord request signature
         if (!(await verifyDiscordRequest(request, body))) {
-            return new Response("Invalid signature", { status: 401 });
+            return new Response("Invalid signature", {
+                status: 401
+            });
         }
 
         let interaction;
@@ -191,17 +133,22 @@ export default {
         try {
             interaction = JSON.parse(body);
         } catch {
-            return new Response("Invalid JSON", { status: 400 });
+            return new Response("Invalid JSON", {
+                status: 400
+            });
         }
 
         // Discord endpoint verification
         if (interaction.type === 1) {
-            return json({ type: 1 });
+            return json({
+                type: 1
+            });
         }
 
         // Slash commands
         if (interaction.type === 2) {
             switch (interaction.data.name) {
+
                 case "ping":
                     return json({
                         type: 4,

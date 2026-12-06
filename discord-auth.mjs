@@ -57,8 +57,14 @@ export async function authenticateDiscord() {
     });
 
     if (!response.ok) {
+        const details = await response.json()
+            .catch(() => ({}));
+
         throw new Error(
-            "Token exchange: HTTP " + response.status
+            "Token exchange: " +
+            (details.error || "HTTP " + response.status) +
+            " — " +
+            (details.description || "No details")
         );
     }
 

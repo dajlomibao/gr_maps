@@ -35,8 +35,18 @@ async function exchangeDiscordToken(request, env) {
         const result = await response.json();
 
         if (!response.ok) {
+            console.error(
+                "Discord OAuth2 error:",
+                response.status,
+                result.error,
+                result.error_description
+            );
+
             return json({
-                error: "Discord authorization failed"
+                error: result.error || "unknown_error",
+                description: result.error_description ||
+                    "No description provided",
+                discord_status: response.status
             }, 401);
         }
 

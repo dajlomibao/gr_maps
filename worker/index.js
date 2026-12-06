@@ -27,8 +27,7 @@ async function exchangeDiscordToken(request, env) {
                     client_id: APPLICATION_ID,
                     client_secret: env.DISCORD_CLIENT_SECRET,
                     grant_type: "authorization_code",
-                    code: code,
-                    redirect_uri: "https://1578962170446745790.discordsays.com"
+                    code: code
                 })
             }
         );

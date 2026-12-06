@@ -1,18 +1,18 @@
 import {
     authenticateDiscord,
     isDiscord
-} from "./discord-auth.mjs?v=3";
+} from "./discord-auth.mjs?v=4";
 
 const status = document.getElementById("discord-status");
 
 async function initialize() {
 
     if (!isDiscord) {
-        status.textContent = "Local map mode (v2)";
+        status.textContent = "Local map mode (v4)";
         return;
     }
 
-    status.textContent = "Connecting to Discord (v2)...";
+    status.textContent = "Connecting to Discord (v4)...";
 
     try {
 
@@ -34,7 +34,7 @@ async function initialize() {
         console.error("Discord authentication:", error);
 
         status.textContent =
-            "Connection failed (v2): " +
+            "Connection failed (v4): " +
             (error?.message || String(error));
 
         status.style.color = "#ed4245";

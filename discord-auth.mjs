@@ -14,25 +14,39 @@ export async function authenticateDiscord() {
         return null;
     }
 
+    const status = document.getElementById("discord-status");
+
     const { DiscordSDK } = await import(
         "./discord-sdk.mjs"
     );
 
     discordSdk = new DiscordSDK(CLIENT_ID);
 
+    status.textContent = "Waiting for Discord...";
     await discordSdk.ready();
 
-    const { code } =
-    await discordSdk.commands.authorize({
-        client_id: CLIENT_ID,
-        response_type: "code",
-        redirect_uri: "https://1578962170446745790.discordsays.com",
-        state: "",
-        prompt: "none",
-        scope: [
-            "identify"
-        ]
-    });
+    status.textContent = "Authorizing Discord user...";
+
+    let code;
+
+    try {
+        const result = await discordSdk.commands.authorize({
+            client_id: CLIENT_ID,
+            response_type: "code",
+            state: "",
+            prompt: "none",
+            scope: ["identify"]
+        });
+
+        code = result.code;
+
+    } catch (error) {
+        throw new Error(
+            "Authorization: " + error.message
+        );
+    }
+
+    status.textContent = "Exchanging Discord token...";
 
     const response = await fetch("/api/token", {
         method: "POST",
@@ -44,17 +58,25 @@ export async function authenticateDiscord() {
 
     if (!response.ok) {
         throw new Error(
-            "Token exchange failed (HTTP " +
-            response.status + ")"
+            "Token exchange: HTTP " + response.status
         );
     }
 
     const { access_token } = await response.json();
 
-    discordAuth =
-        await discordSdk.commands.authenticate({
-            access_token
-        });
+    status.textContent = "Authenticating Discord user...";
+
+    try {
+        discordAuth =
+            await discordSdk.commands.authenticate({
+                access_token
+            });
+
+    } catch (error) {
+        throw new Error(
+            "Authentication: " + error.message
+        );
+    }
 
     if (!discordAuth) {
         throw new Error("Discord authentication failed");

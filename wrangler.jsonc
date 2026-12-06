@@ -1,4 +1,12 @@
 {
+    "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "logs": {
+            "enabled": true,
+            "invocation_logs": true
+        }
+    },
     "$schema": "node_modules/wrangler/config-schema.json",
     "name": "gr-maps",
     "main": "worker/index.js",

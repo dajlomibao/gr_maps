@@ -1,3 +1,4 @@
+
 import puppeteer from "@cloudflare/puppeteer";
 
 const MAP_URL =
@@ -67,21 +68,136 @@ export async function renderBoard(
             await document.fonts.ready;
         });
 
-        const map = await page.$(".territory-map");
+        // Explicitly set the map dimensions.
+        const dimensions = await page.evaluate(() => {
+            const svg = document.querySelector(
+                ".territory-map"
+            );
 
-        if (!map) {
-            throw new Error("Map rendering failed");
-        }
+            if (!svg) {
+                throw new Error("SVG map not found");
+            }
 
-        const screenshot = await map.screenshot({
+            const vb = svg.viewBox.baseVal;
+
+            if (!vb.width || !vb.height) {
+                throw new Error("Invalid SVG viewBox");
+            }
+
+            const scale =
+                2400 / Math.max(vb.width, vb.height);
+
+            const width = Math.round(
+                vb.width * scale
+            );
+
+            const height = Math.round(
+                vb.height * scale
+            );
+
+            document.documentElement.style.cssText =
+                "margin:0;" +
+                "padding:0;" +
+                "overflow:hidden;";
+
+            document.body.style.cssText =
+                "margin:0;" +
+                "padding:0;" +
+                "display:block;" +
+                "overflow:hidden;" +
+                "background:#ffffff;";
+
+            svg.style.cssText =
+                "display:block;" +
+                "width:" + width + "px !important;" +
+                "height:" + height + "px !important;" +
+                "max-width:none !important;" +
+                "max-height:none !important;" +
+                "transform:none !important;";
+
+            svg.setAttribute(
+                "width",
+                String(width)
+            );
+
+            svg.setAttribute(
+                "height",
+                String(height)
+            );
+
+            const rect = svg.getBoundingClientRect();
+
+            return {
+                width,
+                height,
+                actualWidth: rect.width,
+                actualHeight: rect.height,
+                images: svg.querySelectorAll("image").length
+            };
+        });
+
+        console.log(
+            "Map dimensions:",
+            JSON.stringify(dimensions)
+        );
+
+        // Resize the browser to match the map.
+        await page.setViewport({
+            width: dimensions.width,
+            height: dimensions.height,
+            deviceScaleFactor: 1
+        });
+
+        // Allow the browser to finish repainting.
+        await page.evaluate(() =>
+            new Promise(resolve => {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(resolve);
+                });
+            })
+        );
+
+        // Capture the viewport instead of the SVG element.
+        const screenshot = await page.screenshot({
             type: "png",
-            encoding: "binary"
+            encoding: "binary",
+            clip: {
+                x: 0,
+                y: 0,
+                width: dimensions.width,
+                height: dimensions.height
+            }
         });
 
         const png = new Uint8Array(screenshot);
 
-        console.log("PNG size:", png.byteLength);
-        console.log("PNG signature:", Array.from(png.slice(0, 8)));
+        console.log(
+            "PNG size:",
+            png.byteLength
+        );
+
+        console.log(
+            "PNG signature:",
+            Array.from(png.slice(0, 8))
+        );
+
+        if (png.byteLength < 1024) {
+            throw new Error(
+                "Screenshot is unexpectedly small"
+            );
+        }
+
+        const pngHeader = new DataView(
+            png.buffer,
+            png.byteOffset,
+            png.byteLength
+        );
+
+        console.log(
+            "PNG dimensions:",
+            pngHeader.getUint32(16),
+            pngHeader.getUint32(20)
+        );
 
         return png;
 

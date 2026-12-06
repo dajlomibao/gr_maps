@@ -20,7 +20,7 @@ let busy = false;
 // API COMMUNICATION
 // ==========================================
 
-async function request(endpoint, payload) {
+export async function request(endpoint, payload) {
 
     if (!isDiscord) {
         throw new Error(
@@ -202,7 +202,7 @@ function updateInterface() {
             activeBoard.board_name;
 
         $("board-status").textContent =
-            "Board connected · map sync pending";
+            "Loading shared map...";
 
         $("board-toggle").textContent =
             "Switch Board";

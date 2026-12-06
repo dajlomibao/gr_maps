@@ -1,5 +1,10 @@
 import mapLayout from "../map-layout.json";
 
+import {
+    openBoardModal,
+    submitBoardModal
+} from "./board-command.js";
+
 const APPLICATION_ID = "1578962170446745790";
 
 const PUBLIC_KEY =
@@ -787,7 +792,7 @@ function mapResponse(mode) {
 
 // DISCORD INTERACTIONS
 
-async function handleDiscord(request) {
+async function handleDiscord(request, env, ctx) {
     if (request.method !== "POST") {
         return new Response("Method Not Allowed", {
             status: 405
@@ -816,8 +821,23 @@ async function handleDiscord(request) {
         return json({ type: 1 });
     }
 
+    if (
+        interaction.type === 5 &&
+        interaction.data?.custom_id?.startsWith("gr_board:")
+    ) {
+        return submitBoardModal(
+            interaction,
+            env,
+            ctx,
+            loadBoard
+        );
+    }
+
     if (interaction.type === 2) {
         switch (interaction.data.name) {
+            case "board":
+                return openBoardModal(interaction);
+
             case "ping":
                 return json({
                     type: 4,
@@ -868,7 +888,7 @@ async function handleDiscord(request) {
 // MAIN WORKER
 
 export default {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
         const url = new URL(request.url);
         const path = url.pathname;
 
@@ -883,7 +903,7 @@ export default {
         }
 
         if (path === "/interactions") {
-            return handleDiscord(request);
+            return handleDiscord(request, env, ctx);
         }
 
         const apiPath = path.startsWith("/api/")

@@ -1,7 +1,7 @@
 import {
     authenticateDiscord,
     isDiscord
-} from "./discord-auth.mjs?v=2";
+} from "./discord-auth.mjs?v=3";
 
 const status = document.getElementById("discord-status");
 

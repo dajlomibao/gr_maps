@@ -23,15 +23,16 @@ export async function authenticateDiscord() {
     await discordSdk.ready();
 
     const { code } =
-        await discordSdk.commands.authorize({
-            client_id: CLIENT_ID,
-            response_type: "code",
-            state: "",
-            prompt: "none",
-            scope: [
-                "identify"
-            ]
-        });
+    await discordSdk.commands.authorize({
+        client_id: CLIENT_ID,
+        response_type: "code",
+        redirect_uri: "https://1578962170446745790.discordsays.com",
+        state: "",
+        prompt: "none",
+        scope: [
+            "identify"
+        ]
+    });
 
     const response = await fetch("/api/token", {
         method: "POST",

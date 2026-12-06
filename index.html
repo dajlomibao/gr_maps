@@ -1,31 +1,218 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>Goldrush Maps</title>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
 
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet">
 
     <link rel="stylesheet" href="./map.css">
     <link rel="stylesheet" href="./standalone.css">
     <link rel="stylesheet" href="./markers.css">
+    <link rel="stylesheet" href="./boards.css">
 </head>
 
 <body class="map-page">
 
-    <main id="main" class="map-layout" aria-label="Territory map">
+    <main id="main"
+          class="map-layout"
+          aria-label="Territory map">
 
-        <section class="map-controls" aria-label="Map controls">
+        <!-- ALLIANCE BOARD PANEL -->
+
+        <section id="board-panel" class="board-panel">
+
+            <div class="board-header">
+
+                <div class="board-identity">
+                    <span class="board-icon">🛡️</span>
+
+                    <div>
+                        <strong id="board-title">
+                            Local Map
+                        </strong>
+
+                        <span id="board-status"
+                              role="status">
+                            Not connected to an alliance
+                        </span>
+                    </div>
+                </div>
+
+                <div class="board-header-actions">
+
+                    <button id="board-copy"
+                            type="button"
+                            hidden>
+                        Copy Code
+                    </button>
+
+                    <button id="board-toggle"
+                            type="button"
+                            aria-expanded="false">
+                        Alliance Boards
+                    </button>
+
+                    <button id="board-leave"
+                            type="button"
+                            hidden>
+                        Leave
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div id="board-menu" hidden>
+
+                <div class="board-tabs">
+
+                    <button id="board-join-tab"
+                            type="button"
+                            aria-pressed="true">
+                        Join Board
+                    </button>
+
+                    <button id="board-create-tab"
+                            type="button"
+                            aria-pressed="false">
+                        Create Board
+                    </button>
+
+                </div>
+
+                <form id="board-join-form"
+                      class="board-form">
+
+                    <label for="board-code">
+                        Alliance access code
+                    </label>
+
+                    <input id="board-code"
+                           type="password"
+                           placeholder="GR-..."
+                           autocomplete="off"
+                           spellcheck="false"
+                           required>
+
+                    <button type="submit"
+                            class="board-primary">
+                        Join Alliance Board
+                    </button>
+
+                </form>
+
+                <form id="board-create-form"
+                      class="board-form"
+                      hidden>
+
+                    <label for="board-name">
+                        Alliance name
+                    </label>
+
+                    <input id="board-name"
+                           type="text"
+                           maxlength="60"
+                           placeholder="Enter alliance name"
+                           required>
+
+                    <button type="submit"
+                            class="board-primary">
+                        Create Alliance Board
+                    </button>
+
+                </form>
+
+                <label class="board-remember">
+                    <input id="board-remember"
+                           type="checkbox">
+                    Remember this board on this device
+                </label>
+
+                <p id="board-message"
+                   role="status"></p>
+
+            </div>
+
+            <div id="board-credentials"
+                 class="board-credentials"
+                 hidden>
+
+                <h3>Alliance board created!</h3>
+
+                <p>
+                    Share the alliance code with your members.
+                    Keep the owner key private.
+                </p>
+
+                <label for="created-access-code">
+                    Alliance access code
+                </label>
+
+                <div class="board-credential-row">
+
+                    <input id="created-access-code"
+                           readonly>
+
+                    <button id="copy-access-code"
+                            type="button">
+                        Copy
+                    </button>
+
+                </div>
+
+                <label for="created-owner-key">
+                    Owner management key
+                </label>
+
+                <div class="board-credential-row">
+
+                    <input id="created-owner-key"
+                           readonly>
+
+                    <button id="copy-owner-key"
+                            type="button">
+                        Copy
+                    </button>
+
+                </div>
+
+                <p class="board-warning">
+                    Save your owner key now.
+                    It cannot be recovered later.
+                </p>
+
+                <button id="board-credentials-done"
+                        class="board-primary"
+                        type="button">
+                    I have saved my credentials
+                </button>
+
+            </div>
+
+        </section>
+
+        <!-- EXISTING MAP CONTROLS -->
+
+        <section class="map-controls"
+                 aria-label="Map controls">
 
             <div class="map-toolbar">
 
-                <div class="map-tabs" role="tablist" aria-label="Map mode">
+                <div class="map-tabs"
+                     role="tablist"
+                     aria-label="Map mode">
 
                     <button id="goldrush-tab"
                             role="tab"
@@ -52,14 +239,22 @@
 
                     <label>
                         Map theme
+
                         <select id="map-theme">
-                            <option value="sandy">Sandy Maze / Lost City</option>
-                            <option value="island">Island / Clams</option>
+                            <option value="sandy">
+                                Sandy Maze / Lost City
+                            </option>
+
+                            <option value="island">
+                                Island / Clams
+                            </option>
                         </select>
+
                     </label>
 
                     <label>
                         Mirage sites
+
                         <select id="map-day">
                             <option value="1">Day 1</option>
                             <option value="2">Day 2</option>
@@ -68,13 +263,16 @@
                             <option value="5">Day 5</option>
                             <option value="6">Day 6</option>
                         </select>
+
                     </label>
 
                 </div>
 
                 <div class="map-actions">
 
-                    <button id="undo" type="button" disabled>
+                    <button id="undo"
+                            type="button"
+                            disabled>
                         Undo
                     </button>
 
@@ -82,17 +280,23 @@
                         Clear map
                     </button>
 
-                    <span class="map-action-divider" aria-hidden="true"></span>
+                    <span class="map-action-divider"
+                          aria-hidden="true"></span>
 
-                    <button id="zoom-out" type="button" aria-label="Zoom out">
+                    <button id="zoom-out"
+                            type="button"
+                            aria-label="Zoom out">
                         −
                     </button>
 
-                    <output id="zoom-label" aria-label="Zoom level">
+                    <output id="zoom-label"
+                            aria-label="Zoom level">
                         100%
                     </output>
 
-                    <button id="zoom-in" type="button" aria-label="Zoom in">
+                    <button id="zoom-in"
+                            type="button"
+                            aria-label="Zoom in">
                         +
                     </button>
 
@@ -136,18 +340,22 @@
                     Remove marker
                 </button>
 
-                <button id="undo-marker" type="button" disabled>
+                <button id="undo-marker"
+                        type="button"
+                        disabled>
                     Undo marker
                 </button>
 
-                <button id="clear-markers" type="button" disabled>
+                <button id="clear-markers"
+                        type="button"
+                        disabled>
                     Clear markers
                 </button>
 
                 <label>
                     <input id="show-markers"
-                        type="checkbox"
-                        checked>
+                           type="checkbox"
+                           checked>
                     Show markers
                 </label>
 
@@ -187,7 +395,9 @@
 
                 <p id="map-summary">Loading map…</p>
 
-                <p id="discord-status" role="status">Local map mode</p>
+                <p id="discord-status" role="status">
+                    Local map mode
+                </p>
 
                 <p id="save-status" role="status">
                     Saved on this device
@@ -200,7 +410,8 @@
                  tabindex="0"
                  aria-label="Map viewport. Use zoom controls to enlarge the map and scroll to explore.">
 
-                <div id="map-stage" class="map-stage"></div>
+                <div id="map-stage"
+                     class="map-stage"></div>
 
             </div>
 
@@ -214,17 +425,24 @@
 
         <footer class="map-credits">
             Original companion by
+
             <a href="https://github.com/kenzkunz/tatari-companion"
                target="_blank"
                rel="noopener noreferrer">kenzkunz</a>
+
             for SilkRoad Community.
             Special thanks to snivvy and ArtiarYT.
+
             <br>
-            Unofficial fan-made tool. Not affiliated with Farlight Games.
+
+            Unofficial fan-made tool.
+            Not affiliated with Farlight Games.
         </footer>
 
     </main>
 
     <script type="module" src="./map.mjs"></script>
+    <script type="module" src="./boards.mjs?v=1"></script>
+
 </body>
 </html>

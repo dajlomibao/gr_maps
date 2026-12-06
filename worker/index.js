@@ -292,6 +292,89 @@ async function loadBoard(request, env) {
 
 // SAVE TERRITORY
 
+async function saveTerritoryBatch(request, env) {
+    const {
+        access_code,
+        map_key,
+        edits
+    } = await request.json();
+
+    if (!MAP_KEYS.includes(map_key)) {
+        return json({ error: "Invalid map type" }, 400);
+    }
+
+    if (
+        !Array.isArray(edits) ||
+        edits.length < 1 ||
+        edits.length > 100
+    ) {
+        return json({ error: "Invalid batch size" }, 400);
+    }
+
+    const map = mapLayout.maps[map_key];
+
+    const validTiles = new Set(
+        map.tiles.map(tile => String(tile.id))
+    );
+
+    const validTeams = new Set(
+        map.teams.map(team => team.id)
+    );
+
+    const unique = new Map();
+
+    for (const edit of edits) {
+        if (
+            !edit ||
+            typeof edit.tile_id !== "string" ||
+            !validTiles.has(edit.tile_id) ||
+            !Number.isInteger(edit.team_id) ||
+            !validTeams.has(edit.team_id)
+        ) {
+            return json({
+                error: "Invalid territory edit"
+            }, 400);
+        }
+
+        unique.set(edit.tile_id, edit.team_id);
+    }
+
+    const board = await findBoard(env, access_code);
+
+    if (!board) {
+        return json({
+            error: "Invalid alliance access code"
+        }, 401);
+    }
+
+    const timestamp = new Date().toISOString();
+
+    const rows = Array.from(
+        unique,
+        ([tile_id, team_id]) => ({
+            board_id: board.board_id,
+            map_key,
+            tile_id,
+            team_id,
+            updated_at: timestamp
+        })
+    );
+
+    await supabase(
+        env,
+        "board_territories?on_conflict=board_id,map_key,tile_id",
+        "POST",
+        rows,
+        "resolution=merge-duplicates,return=minimal"
+    );
+
+    return json({
+        success: true,
+        board_id: board.board_id,
+        map_key,
+        saved: rows.length
+    });
+}
 async function saveTerritory(request, env) {
     const {
         access_code,
@@ -537,7 +620,7 @@ async function handleBoardAPI(request, env, path) {
         }
 
         const maxSize =
-            path === "/boards/markers/save"
+            (path === "/boards/markers/save" || path === "/boards/territory/batch")
                 ? 262144
                 : 4096;
 
@@ -587,6 +670,9 @@ async function handleBoardAPI(request, env, path) {
 
             case "/boards/load":
                 return await loadBoard(validatedRequest, env);
+
+            case "/boards/territory/batch":
+                return await saveTerritoryBatch(validatedRequest, env);
 
             case "/boards/territory/save":
                 return await saveTerritory(validatedRequest, env);
@@ -788,7 +874,7 @@ export default {
                 application: "Goldrush Maps",
                 application_id: APPLICATION_ID,
                 map: MAP_URL,
-                version: "2.1"
+                version: "2.2"
             });
         }
 

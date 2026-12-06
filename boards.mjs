@@ -40,6 +40,8 @@ export async function request(endpoint, payload) {
 
             cache: "no-store",
 
+            signal: AbortSignal.timeout(15000),
+
             body: JSON.stringify(payload)
         }
     );
@@ -208,7 +210,7 @@ function updateInterface() {
             "Switch Board";
 
         $("discord-status").textContent =
-            "Alliance selected — map edits are still local";
+            "Shared alliance map";
 
     } else {
 

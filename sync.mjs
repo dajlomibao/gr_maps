@@ -1,13 +1,13 @@
 import {
     getActiveBoard,
     request
-} from "./boards.mjs?v=5";
+} from "./boards.mjs?v=6";
 
 import {
     applySharedMarkers,
     resetSharedMarkers,
     refreshMarkers
-} from "./markers.mjs?v=5";
+} from "./markers.mjs?v=6";
 
 const $ = id => document.getElementById(id);
 
@@ -28,6 +28,11 @@ let retryDelay = 1000;
 let storageAvailable = true;
 let connected = true;
 let pending = {};
+let lastSavedAt = null;
+let markerFailure = null;
+let territoryFailure = null;
+let nextRetryAt = 0;
+let blockedQueues = new Set();
 
 try {
     const saved = JSON.parse(
@@ -85,30 +90,111 @@ function persistQueue() {
 }
 
 function updateStatus() {
-    if (!isShared()) return;
-
     const count = pendingCount();
+    const shared = isShared();
 
-    let text;
+    const indicator = $("database-indicator");
 
-    if (count && !storageAvailable) {
-        text = count + " pending - keep this tab open";
-    } else if (count && !connected) {
-        text = "Offline - " + count + " queued";
-    } else if (count) {
-        text = "Saving " + count + " territories...";
-    } else if (!connected) {
-        text = "Connection lost - retrying";
-    } else if (!ready) {
-        text = "Loading shared map...";
-    } else {
-        text = "Alliance map synchronized";
+    if (!indicator) return;
+
+    let state = "local";
+    let title = "Local map";
+    let detail = "Changes are stored on this device.";
+    let icon = "L";
+    let retry = false;
+
+    const lastSave = lastSavedAt
+        ? "Last confirmed save: " +
+          lastSavedAt.toLocaleTimeString()
+        : "No edits saved in this session yet.";
+
+    if (territoryFailure && count) {
+        state = "error";
+        title = count + " territory changes not saved";
+        detail = territoryFailure;
+        icon = "!";
+        retry = true;
+
+    } else if (count && !storageAvailable) {
+        state = "error";
+        title = count + " unsaved changes";
+        detail = "Device storage unavailable. Keep this Activity open.";
+        icon = "!";
+        retry = true;
+
+    } else if (markerFailure) {
+        state = "error";
+        title = "Marker change not confirmed";
+        detail = markerFailure +
+            (count ? " | " + count + " territories pending." : "");
+        icon = "!";
+        retry = true;
+
+    } else if (!connected && (shared || count)) {
+        state = "offline";
+        title = count
+            ? "Offline - " + count + " pending"
+            : "Connection interrupted";
+
+        detail = count
+            ? "Changes queued on this device. Retrying automatically."
+            : "Waiting to reconnect. " + lastSave;
+
+        icon = "!";
+        retry = true;
+
+    } else if (count || flushing || markerSaving) {
+        state = "saving";
+
+        title = count
+            ? "Saving changes... (" + count + " pending)"
+            : "Saving tactical markers...";
+
+        detail = "Waiting for database confirmation.";
+        icon = "";
+
+    } else if (shared && !ready) {
+        state = "loading";
+        title = "Synchronizing board...";
+        detail = "Loading shared alliance data.";
+        icon = "";
+
+    } else if (shared) {
+        state = "saved";
+        title = "All changes saved";
+        detail = "Database confirmed. " + lastSave;
+        icon = String.fromCharCode(10003);
     }
 
-    $("board-status").textContent = text;
-    $("save-status").textContent = text;
-    $("discord-status").textContent =
-        "Shared alliance map";
+    indicator.dataset.state = state;
+
+    $("database-icon").textContent = icon;
+    $("database-title").textContent = title;
+    $("database-detail").textContent = detail;
+    $("database-retry").hidden = !retry;
+
+    if (shared) {
+        $("board-status").textContent = title;
+        $("save-status").textContent = title;
+        $("discord-status").textContent =
+            "Shared alliance map";
+    }
+}
+
+function retryNow() {
+    retryDelay = 1000;
+    nextRetryAt = 0;
+    blockedQueues.clear();
+    territoryFailure = null;
+
+    if (flushTimer !== null) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+    }
+
+    scheduleFlush(0);
+    refreshSharedMap();
+    updateStatus();
 }
 
 export function isShared() {
@@ -121,7 +207,8 @@ export function canEditShared() {
     return ready &&
         connected &&
         !loading &&
-        !markerSaving;
+        !markerSaving &&
+        markerRevision !== null;
 }
 
 // Painting does not wait for network requests.
@@ -157,6 +244,11 @@ function overlayPending(rows) {
 function scheduleFlush(delay = BATCH_DELAY) {
     if (flushTimer !== null) return;
 
+    delay = Math.max(
+        delay,
+        nextRetryAt - Date.now()
+    );
+
     flushTimer = setTimeout(() => {
         flushTimer = null;
         flushPending();
@@ -166,6 +258,23 @@ function scheduleFlush(delay = BATCH_DELAY) {
 export function initSync(options) {
     context = options;
 
+    $("database-retry").onclick = retryNow;
+
+    window.addEventListener(
+        "gr-before-board-leave",
+        event => {
+            if (
+                (pendingCount() || markerSaving) &&
+                !confirm(
+                    "Some changes have not been confirmed by the database. " +
+                    "Leave this board anyway?"
+                )
+            ) {
+                event.preventDefault();
+            }
+        }
+    );
+
     window.addEventListener(
         "gr-board-changed",
         changeSharedMap
@@ -173,6 +282,7 @@ export function initSync(options) {
 
     window.addEventListener("online", () => {
         retryDelay = 1000;
+        nextRetryAt = 0;
 
         if (flushTimer !== null) {
             clearTimeout(flushTimer);
@@ -199,7 +309,7 @@ export function initSync(options) {
     );
 
     window.addEventListener("beforeunload", event => {
-        if (pendingCount() && !storageAvailable) {
+        if (pendingCount() || markerSaving) {
             event.preventDefault();
             event.returnValue = "";
         }
@@ -222,6 +332,8 @@ export function changeSharedMap() {
     if (!context) return;
 
     generation++;
+    markerFailure = null;
+    lastSavedAt = null;
     ready = false;
     loading = false;
     markerRevision = null;
@@ -237,6 +349,8 @@ export function changeSharedMap() {
             "Markers saved on this device.";
 
         if (pendingCount()) scheduleFlush();
+
+        updateStatus();
 
         return;
     }
@@ -374,7 +488,8 @@ async function flushPending() {
     }
 
     const entry = Object.entries(pending).find(
-        ([, group]) =>
+        ([key, group]) =>
+            !blockedQueues.has(key) &&
             Object.keys(group.edits || {}).length
     );
 
@@ -391,6 +506,7 @@ async function flushPending() {
     }));
 
     flushing = true;
+    updateStatus();
 
     let failed = false;
 
@@ -435,10 +551,30 @@ async function flushPending() {
 
         connected = true;
         retryDelay = 1000;
+        nextRetryAt = 0;
+
+        if (!blockedQueues.size) {
+            territoryFailure = null;
+        }
+
+        lastSavedAt = new Date();
 
     } catch (error) {
         failed = true;
-        connected = false;
+
+        const permanent =
+            [400, 401, 403, 404, 413, 415, 422]
+                .includes(error.status);
+
+        if (permanent) {
+            blockedQueues.add(key);
+            territoryFailure =
+                "Server rejected a batch. " +
+                error.message +
+                " Changes retained. Use Retry.";
+        } else {
+            connected = false;
+        }
 
         console.error(
             "Territory batch save:",
@@ -449,6 +585,8 @@ async function flushPending() {
             retryDelay * 2,
             30000
         );
+
+        nextRetryAt = Date.now() + retryDelay;
 
     } finally {
         flushing = false;
@@ -491,6 +629,8 @@ export async function saveSharedMarkers(records) {
     );
 
     markerSaving = true;
+    markerFailure = null;
+    updateStatus();
 
     $("marker-status").textContent =
         "Saving tactical markers...";
@@ -511,6 +651,8 @@ export async function saveSharedMarkers(records) {
         if (version !== generation) return false;
 
         markerRevision = result.marker_revision;
+        lastSavedAt = new Date();
+        connected = true;
 
         applySharedMarkers(result.markers);
 
@@ -522,6 +664,10 @@ export async function saveSharedMarkers(records) {
     } catch (error) {
         if (version === generation) {
             failure = error.message;
+
+            markerFailure =
+                "Review the refreshed map and repeat the marker edit. " +
+                failure;
 
             // Force a fresh marker revision before
             // allowing another marker edit.
@@ -535,6 +681,7 @@ export async function saveSharedMarkers(records) {
 
     } finally {
         markerSaving = false;
+        updateStatus();
 
         if (isShared()) {
             await refreshSharedMap();

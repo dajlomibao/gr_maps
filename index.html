@@ -18,7 +18,7 @@
           rel="stylesheet">
 
     <link rel="stylesheet" href="./map.css?v=2">
-    <link rel="stylesheet" href="./standalone.css?v=2">
+    <link rel="stylesheet" href="./standalone.css?v=3">
     <link rel="stylesheet" href="./markers.css?v=2">
     <link rel="stylesheet" href="./boards.css?v=2">
 </head>
@@ -405,6 +405,34 @@
 
             </div>
 
+            <div id="database-indicator"
+                 class="database-indicator"
+                 data-state="local"
+                 role="status"
+                 aria-live="polite">
+
+                <span id="database-icon"
+                      class="database-icon"
+                      aria-hidden="true">L</span>
+
+                <div class="database-text">
+                    <strong id="database-title">
+                        Local map
+                    </strong>
+
+                    <span id="database-detail">
+                        Changes are stored on this device.
+                    </span>
+                </div>
+
+                <button id="database-retry"
+                        type="button"
+                        hidden>
+                    Retry
+                </button>
+
+            </div>
+
             <div id="map-viewport"
                  class="map-viewport"
                  tabindex="0"
@@ -441,8 +469,8 @@
 
     </main>
 
-    <script type="module" src="./map.mjs?v=5"></script>
-    <script type="module" src="./boards.mjs?v=5"></script>
+    <script type="module" src="./map.mjs?v=6"></script>
+    <script type="module" src="./boards.mjs?v=6"></script>
 
 </body>
 </html>

@@ -58,11 +58,14 @@ export async function request(endpoint, payload) {
     }
 
     if (!response.ok || result.success !== true) {
-        throw new Error(
+        const error = new Error(
             result.error ||
             "Request failed (HTTP " +
             response.status + ")"
         );
+
+        error.status = response.status;
+        throw error;
     }
 
     return result;
@@ -348,6 +351,15 @@ function leaveBoard() {
     if (!$("board-credentials").hidden) {
         return;
     }
+
+    const allowed = window.dispatchEvent(
+        new Event(
+            "gr-before-board-leave",
+            { cancelable: true }
+        )
+    );
+
+    if (!allowed) return;
 
     activeBoard = null;
 

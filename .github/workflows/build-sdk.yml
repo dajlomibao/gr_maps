@@ -1,0 +1,43 @@
+name: Build Discord SDK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install SDK and bundler
+        run: |
+          npm install --no-save @discord/embedded-app-sdk esbuild
+
+      - name: Build Discord SDK
+        run: |
+          npx esbuild discord-sdk-entry.js \
+            --bundle \
+            --format=esm \
+            --platform=browser \
+            --minify \
+            --outfile=discord-sdk.mjs
+
+      - name: Commit generated SDK
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add discord-sdk.mjs
+          if ! git diff --cached --quiet; then
+            git commit -m "Build Discord Embedded App SDK"
+            git push
+          fi

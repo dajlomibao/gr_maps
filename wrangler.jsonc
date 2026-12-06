@@ -3,5 +3,15 @@
     "name": "gr-maps",
     "main": "worker/index.js",
     "compatibility_date": "2026-12-06",
-    "workers_dev": true
+    "workers_dev": true,
+    "ratelimits": [
+        {
+            "name": "BOARD_CREATE_LIMITER",
+            "namespace_id": "1001",
+            "simple": {
+                "limit": 3,
+                "period": 60
+            }
+        }
+    ]
 }

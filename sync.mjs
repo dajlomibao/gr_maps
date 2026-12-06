@@ -7,7 +7,7 @@ import {
     applySharedMarkers,
     resetSharedMarkers,
     refreshMarkers
-} from "./markers.mjs?v=6";
+} from "./markers.mjs?v=7";
 
 const $ = id => document.getElementById(id);
 
@@ -143,7 +143,14 @@ function updateStatus() {
         icon = "!";
         retry = true;
 
-    } else if (count || flushing || markerSaving) {
+    } else if (count && nextRetryAt > Date.now()) {
+        state = "error";
+        title = count + " changes awaiting retry";
+        detail = "Database save not confirmed. Changes retained.";
+        icon = "!";
+        retry = true;
+
+    } else if (count || markerSaving) {
         state = "saving";
 
         title = count
@@ -166,6 +173,15 @@ function updateStatus() {
         icon = String.fromCharCode(10003);
     }
 
+        const signature = JSON.stringify([
+        state, title, detail, icon, retry
+    ]);
+
+    if (indicator.dataset.signature === signature) {
+        return;
+    }
+
+    indicator.dataset.signature = signature;
     indicator.dataset.state = state;
 
     $("database-icon").textContent = icon;
@@ -242,6 +258,15 @@ function overlayPending(rows) {
 }
 
 function scheduleFlush(delay = BATCH_DELAY) {
+    if (!pendingCount()) return;
+
+    const hasWork = Object.entries(pending).some(
+        ([key, group]) =>
+            !blockedQueues.has(key) &&
+            Object.keys(group.edits || {}).length > 0
+    );
+
+    if (!hasWork) return;
     if (flushTimer !== null) return;
 
     delay = Math.max(
@@ -386,6 +411,8 @@ export async function refreshSharedMap() {
 
     const version = generation;
     const key = context.mapKey();
+    const wasReady = ready;
+    const wasConnected = connected;
 
     loading = true;
 
@@ -437,7 +464,13 @@ export async function refreshSharedMap() {
     } finally {
         if (version === generation) {
             loading = false;
-            updateStatus();
+
+            if (
+                !wasReady ||
+                wasConnected !== connected
+            ) {
+                updateStatus();
+            }
         }
 
         if (pendingCount()) scheduleFlush();
@@ -696,3 +729,24 @@ export async function saveSharedMarkers(records) {
         }
     }
 }
+
+window.grSaveStatus = function () {
+    const result = {
+        pending: pendingCount(),
+        savingTerritories: flushing,
+        savingMarkers: markerSaving,
+        connected,
+        ready,
+        lastSavedAt,
+        territoryFailure,
+        markerFailure,
+        queues: Object.values(pending).map(group => ({
+            map: group.map_key,
+            pending: Object.keys(group.edits || {}).length
+        }))
+    };
+
+    console.log(result);
+
+    return result;
+};

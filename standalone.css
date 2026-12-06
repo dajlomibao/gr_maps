@@ -1,5 +1,6 @@
-
-/* Global reset */
+/* ==========================================
+   GLOBAL RESET
+   ========================================== */
 
 * {
     box-sizing: border-box;
@@ -10,7 +11,7 @@ body {
     margin: 0;
     padding: 0;
     width: 100%;
-    min-height: 100%;
+    height: 100%;
 }
 
 body {
@@ -18,7 +19,8 @@ body {
 }
 
 button,
-select {
+select,
+input {
     font: inherit;
 }
 
@@ -26,7 +28,10 @@ button {
     cursor: pointer;
 }
 
-/* Standalone background */
+
+/* ==========================================
+   APPLICATION BACKGROUND
+   ========================================== */
 
 body.map-page {
     background: #ffbd24 url('./assets/background02.webp')
@@ -34,62 +39,255 @@ body.map-page {
     color: #282625;
 }
 
-/* Application layout */
 
-.map-page .map-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+/* ==========================================
+   DESKTOP GRID LAYOUT
+   ========================================== */
+
+.map-page .map-layout,
+.map-page .map-layout.board-expanded {
+    display: grid;
+
+    grid-template-columns: 270px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+
+    grid-template-areas:
+        "board    map"
+        "controls map"
+        "credits  credits";
+
+    gap: 8px;
 
     width: 100%;
-    min-height: 100dvh;
+    height: 100dvh;
+    min-height: 0;
+    max-width: none;
 
     margin: 0;
-    padding: 12px;
+    padding: 8px;
+
+    overflow: hidden;
 }
 
-/* Map controls */
+
+/* ==========================================
+   ALLIANCE BOARD PANEL
+   ========================================== */
+
+.map-layout .board-panel {
+    grid-area: board;
+
+    position: static;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+
+    max-height: 45dvh;
+    overflow-y: auto;
+}
+
+
+/* ==========================================
+   LEFT SIDEBAR
+   ========================================== */
 
 .map-layout .map-controls {
-    flex-shrink: 0;
-    margin: 0;
-    padding: 12px;
-}
+    grid-area: controls;
 
-.map-layout .map-toolbar {
-    gap: 10px;
-}
-
-.map-layout .team-palette {
-    margin: 12px 0 8px;
-}
-
-/* Map panel */
-
-.map-layout .map-panel {
     display: flex;
     flex-direction: column;
-    flex: 1;
+    align-items: stretch;
+
+    gap: 10px;
 
     min-width: 0;
     min-height: 0;
 
+    margin: 0;
     padding: 12px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    overscroll-behavior: contain;
+
+    scrollbar-width: thin;
+}
+
+
+/* ==========================================
+   MAP TOOLBAR
+   ========================================== */
+
+.map-layout .map-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+}
+
+.map-layout .map-tabs {
+    display: flex;
+    width: 100%;
+}
+
+.map-layout .map-tabs button {
+    flex: 1;
+    min-width: 0;
+}
+
+.map-layout .map-selectors {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+}
+
+.map-layout .map-selectors label {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+}
+
+.map-layout .map-selectors select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.map-layout .map-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+}
+
+.map-layout .map-action-divider {
+    display: none;
+}
+
+.map-layout .map-actions button {
+    font-size: 11px;
+}
+
+
+/* ==========================================
+   TEAM COLOR PALETTE
+   ========================================== */
+
+.map-layout .team-palette {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: 5px;
+    margin: 0;
+}
+
+.map-layout .team-choice {
+    min-width: 0;
+    width: 100%;
+
+    justify-content: flex-start;
+
+    font-size: 11px;
+    padding: 6px;
+}
+
+
+/* ==========================================
+   TACTICAL MARKERS
+   ========================================== */
+
+.map-layout .marker-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    gap: 5px;
+}
+
+.map-layout .marker-toolbar button {
+    min-width: 0;
+    padding: 7px 4px;
+    font-size: 11px;
+}
+
+.map-layout .marker-toolbar label {
+    grid-column: 1 / -1;
+}
+
+.map-layout .target-priority {
+    width: 100%;
+    min-width: 0;
+}
+
+.map-layout #target-list {
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.map-layout .map-help {
+    margin: 0;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+
+/* ==========================================
+   FULL-HEIGHT MAP PANEL
+   ========================================== */
+
+.map-layout .map-panel {
+    grid-area: map;
+
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    height: 100%;
+
+    min-width: 0;
+    min-height: 0;
+
+    margin: 0;
+    padding: 8px;
+
+    overflow: hidden;
 }
 
 .map-layout .map-summary {
     flex-shrink: 0;
-    margin-bottom: 8px;
+
+    margin-bottom: 6px;
+
+    font-size: 11px;
 }
 
-/* Interactive map viewport */
+.map-layout .map-summary p {
+    margin: 3px 0;
+}
 
-.map-layout .map-viewport {
+.map-layout #discord-status {
+    display: none;
+}
+
+
+/* ==========================================
+   INTERACTIVE MAP VIEWPORT
+   ========================================== */
+
+.map-layout .map-viewport,
+.map-layout.board-expanded .map-viewport {
     flex: 1;
 
     width: 100%;
     height: auto;
-    min-height: 350px;
+
+    min-width: 0;
+    min-height: 0;
 
     overflow: auto;
     overscroll-behavior: contain;
@@ -101,18 +299,26 @@ body.map-page {
 
 .map-layout .tile-status {
     flex-shrink: 0;
-    margin: 8px 0 0;
+
+    margin: 6px 0 0;
+
+    font-size: 10px;
 }
 
-/* Compact attribution */
+
+/* ==========================================
+   ORIGINAL ATTRIBUTION
+   ========================================== */
 
 .map-credits {
-    flex-shrink: 0;
-    padding: 4px 8px;
+    grid-area: credits;
+
+    padding: 2px 6px;
 
     text-align: center;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: 9px;
+    line-height: 1.4;
+
     color: #282625;
 }
 
@@ -121,39 +327,58 @@ body.map-page {
     font-weight: 600;
 }
 
-/* Smaller screens */
 
-@media (max-width: 800px) {
+/* ==========================================
+   SMALLER DESKTOP WINDOWS
+   ========================================== */
 
-    .map-page .map-layout {
+@media (max-width: 1050px) {
+
+    .map-page .map-layout,
+    .map-page .map-layout.board-expanded {
+        grid-template-columns: 230px minmax(0, 1fr);
+    }
+
+    .map-layout .map-controls {
         padding: 8px;
-        gap: 8px;
-    }
-
-    .map-layout .map-controls,
-    .map-layout .map-panel {
-        padding: 10px;
-    }
-
-    .map-layout .map-viewport {
-        min-height: 350px;
-    }
-
-    .map-layout .map-help {
-        font-size: 10px;
     }
 
 }
 
-/* Desktop: fit within the application window */
 
-@media (min-width: 801px) and (min-height: 650px) {
+/* ==========================================
+   MOBILE / NARROW WINDOW FALLBACK
+   ========================================== */
 
-    .map-page .map-layout {
-        height: 100dvh;
+@media (max-width: 650px) {
+
+    .map-page .map-layout,
+    .map-page .map-layout.board-expanded {
+        display: flex;
+        flex-direction: column;
+
+        height: auto;
+        min-height: 100dvh;
+
+        overflow: visible;
     }
 
-    .map-layout .map-viewport {
+    .map-layout .board-panel {
+        max-height: none;
+    }
+
+    .map-layout .map-controls {
+        flex-shrink: 0;
+        max-height: 40dvh;
+    }
+
+    .map-layout .map-panel {
+        height: 70dvh;
+        min-height: 350px;
+    }
+
+    .map-layout .map-viewport,
+    .map-layout.board-expanded .map-viewport {
         min-height: 0;
     }
 

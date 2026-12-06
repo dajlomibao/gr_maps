@@ -246,3 +246,108 @@
 .map-layout.board-expanded .map-viewport {
     min-height: 350px;
 }
+
+/* ==========================================
+   SIDEBAR ALLIANCE PANEL
+   ========================================== */
+
+.map-layout .board-panel {
+    position: static;
+
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+
+    z-index: auto;
+
+    width: 100%;
+    max-width: none;
+    max-height: 45dvh;
+
+    padding: 10px;
+
+    overflow-y: auto;
+}
+
+.board-panel .board-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.board-panel .board-identity {
+    align-items: center;
+}
+
+.board-panel .board-icon {
+    display: inline-block;
+    font-size: 22px;
+}
+
+.board-panel #board-title {
+    font-size: 14px;
+}
+
+.board-panel #board-status {
+    font-size: 10px;
+}
+
+.board-panel .board-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.board-panel .board-header-actions button {
+    flex: 1;
+    font-size: 10px;
+    padding: 6px;
+}
+
+.board-panel .board-form {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.board-panel .board-form input {
+    width: 100%;
+}
+
+.board-panel .board-form button {
+    width: 100%;
+}
+
+.board-panel .board-credential-row {
+    flex-wrap: wrap;
+}
+
+.board-panel .board-credential-row input {
+    flex-basis: 100%;
+}
+
+.board-panel .board-credential-row button {
+    width: 100%;
+}
+
+.map-page .map-layout.board-expanded {
+    height: 100dvh;
+    min-height: 0;
+}
+
+.map-layout.board-expanded .map-viewport {
+    min-height: 0;
+}
+
+@media (max-width: 650px) {
+
+    .map-page .map-layout.board-expanded {
+        height: auto;
+        min-height: 100dvh;
+    }
+
+    .map-layout .board-panel {
+        max-height: none;
+    }
+
+}

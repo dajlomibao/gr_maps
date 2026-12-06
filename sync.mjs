@@ -7,7 +7,7 @@ import {
     applySharedMarkers,
     resetSharedMarkers,
     refreshMarkers
-} from "./markers.mjs?v=7";
+} from "./markers.mjs?v=8";
 
 const $ = id => document.getElementById(id);
 
@@ -20,6 +20,30 @@ let context = null;
 let generation = 0;
 let loading = false;
 let markerSaving = false;
+
+const markerJobs = new Map();
+let markerTimer = null;
+let markerRetryDelay = 1000;
+let syncFailure = null;
+let batchFailure = null;
+
+function markerJobKey(board, mapKey) {
+    return board.board_id + ":" + mapKey;
+}
+
+function currentMarkerJob() {
+    const board = getActiveBoard();
+
+    if (!board || !context) return null;
+
+    return markerJobs.get(
+        markerJobKey(board, context.mapKey())
+    ) || null;
+}
+
+function hasPendingMarkers() {
+    return markerJobs.size > 0 || markerSaving;
+}
 let ready = false;
 let markerRevision = null;
 let flushing = false;
@@ -130,7 +154,10 @@ function updateStatus() {
         icon = "!";
         retry = true;
 
-    } else if (!connected && (shared || count)) {
+    } else if (
+        navigator.onLine === false &&
+        (shared || count || hasPendingMarkers())
+    ) {
         state = "offline";
         title = count
             ? "Offline - " + count + " pending"
@@ -143,6 +170,13 @@ function updateStatus() {
         icon = "!";
         retry = true;
 
+    } else if (batchFailure && count) {
+        state = "error";
+        title = count + " territory changes awaiting confirmation";
+        detail = batchFailure;
+        icon = "!";
+        retry = true;
+
     } else if (count && nextRetryAt > Date.now()) {
         state = "error";
         title = count + " changes awaiting retry";
@@ -150,7 +184,7 @@ function updateStatus() {
         icon = "!";
         retry = true;
 
-    } else if (count || markerSaving) {
+    } else if (count || hasPendingMarkers()) {
         state = "saving";
 
         title = count
@@ -159,6 +193,13 @@ function updateStatus() {
 
         detail = "Waiting for database confirmation.";
         icon = "";
+
+    } else if (shared && syncFailure) {
+        state = "error";
+        title = "Synchronization interrupted";
+        detail = syncFailure;
+        icon = "!";
+        retry = true;
 
     } else if (shared && !ready) {
         state = "loading";
@@ -198,6 +239,29 @@ function updateStatus() {
 }
 
 function retryNow() {
+    for (const [key, job] of markerJobs) {
+        if (!job.conflict) continue;
+
+        if (confirm(
+            "Discard unconfirmed marker changes for " +
+            job.map_key +
+            " and reload the latest database version?"
+        )) {
+            markerJobs.delete(key);
+            markerRevision = null;
+            markerFailure = null;
+        }
+    }
+
+    markerRetryDelay = 1000;
+    batchFailure = null;
+
+    if (markerTimer !== null) {
+        clearTimeout(markerTimer);
+        markerTimer = null;
+    }
+
+    scheduleMarkerFlush(0);
     retryDelay = 1000;
     nextRetryAt = 0;
     blockedQueues.clear();
@@ -221,10 +285,8 @@ export function isShared() {
 // revision-protected saving behavior.
 export function canEditShared() {
     return ready &&
-        connected &&
-        !loading &&
-        !markerSaving &&
-        markerRevision !== null;
+        markerRevision !== null &&
+        !currentMarkerJob()?.conflict;
 }
 
 // Painting does not wait for network requests.
@@ -306,6 +368,8 @@ export function initSync(options) {
     );
 
     window.addEventListener("online", () => {
+        markerRetryDelay = 1000;
+        scheduleMarkerFlush(0);
         retryDelay = 1000;
         nextRetryAt = 0;
 
@@ -327,6 +391,7 @@ export function initSync(options) {
         "visibilitychange",
         () => {
             if (!document.hidden) {
+                scheduleMarkerFlush(0);
                 scheduleFlush(0);
                 refreshSharedMap();
             }
@@ -381,6 +446,13 @@ export function changeSharedMap() {
     }
 
     context.showDefaults();
+
+    const markerJob = currentMarkerJob();
+
+    if (markerJob) {
+        applySharedMarkers(markerJob.rows);
+        markerRevision = markerJob.revision;
+    }
 
     const group = activeQueue();
 
@@ -439,25 +511,37 @@ export async function refreshSharedMap() {
             overlayPending(result.territories)
         );
 
-        if (markerRevision !== result.marker_revision) {
-            applySharedMarkers(result.markers);
-            markerRevision = result.marker_revision;
+        const markerJob = currentMarkerJob();
+
+        if (!markerJob) {
+            if (markerRevision !== result.marker_revision) {
+                applySharedMarkers(result.markers);
+                markerRevision = result.marker_revision;
+            }
+        } else {
+            applySharedMarkers(markerJob.rows);
+            markerRevision = markerJob.revision;
         }
 
         ready = true;
         connected = true;
+        syncFailure = null;
 
         $("marker-status").textContent =
-            "Shared markers synchronized";
+            currentMarkerJob()
+                ? "Marker changes awaiting confirmation"
+                : "Shared markers synchronized";
 
     } catch (error) {
         if (version !== generation) return;
 
-        // Keep the last loaded map editable.
+        // A failed request does not necessarily mean
+        // the internet connection is offline.
         connected = false;
+        syncFailure = error.message;
 
         $("marker-status").textContent =
-            "Markers offline - reconnecting";
+            "Marker synchronization interrupted";
 
         console.error("Map sync:", error.message);
 
@@ -465,12 +549,7 @@ export async function refreshSharedMap() {
         if (version === generation) {
             loading = false;
 
-            if (
-                !wasReady ||
-                wasConnected !== connected
-            ) {
-                updateStatus();
-            }
+            updateStatus();
         }
 
         if (pendingCount()) scheduleFlush();
@@ -591,9 +670,11 @@ async function flushPending() {
         }
 
         lastSavedAt = new Date();
+        batchFailure = null;
 
     } catch (error) {
         failed = true;
+        batchFailure = error.message;
 
         const permanent =
             [400, 401, 403, 404, 413, 415, 422]
@@ -637,19 +718,26 @@ async function flushPending() {
     }
 }
 
-export async function saveSharedMarkers(records) {
+function scheduleMarkerFlush(delay = 300) {
+    if (!markerJobs.size || markerTimer !== null) {
+        return;
+    }
+
+    markerTimer = setTimeout(() => {
+        markerTimer = null;
+        flushMarkers();
+    }, delay);
+}
+
+export function saveSharedMarkers(records) {
     const board = getActiveBoard();
 
-    if (
-        !board ||
-        !canEditShared() ||
-        markerRevision === null
-    ) {
+    if (!board || !canEditShared()) {
         return false;
     }
 
-    const version = generation;
-    const key = context.mapKey();
+    const mapKey = context.mapKey();
+    const key = markerJobKey(board, mapKey);
 
     const rows = Object.entries(records).map(
         ([tileId, marker]) => ({
@@ -661,71 +749,177 @@ export async function saveSharedMarkers(records) {
         })
     );
 
-    markerSaving = true;
+    let job = markerJobs.get(key);
+
+    if (!job) {
+        job = {
+            board_id: board.board_id,
+            access_code: board.access_code,
+            map_key: mapKey,
+            revision: markerRevision,
+            rows: [],
+            sequence: 0,
+            conflict: false
+        };
+
+        markerJobs.set(key, job);
+    }
+
+    job.rows = rows;
+    job.sequence++;
+
     markerFailure = null;
-    updateStatus();
+
+    // Update the visible markers immediately.
+    applySharedMarkers(rows);
 
     $("marker-status").textContent =
         "Saving tactical markers...";
 
-    let failure = null;
+    updateStatus();
+    scheduleMarkerFlush();
+
+    return true;
+}
+
+async function flushMarkers() {
+    if (markerSaving) {
+        scheduleMarkerFlush();
+        return;
+    }
+
+    const entry = Array.from(markerJobs.entries())
+        .find(([, job]) => !job.conflict);
+
+    if (!entry) return;
+
+    const [key, job] = entry;
+
+    const sequence = job.sequence;
+    const rows = job.rows;
+    const revision = job.revision;
+
+    markerSaving = true;
+
+    updateStatus();
+
+    let retry = false;
+    let refresh = false;
 
     try {
         const result = await request(
             "/boards/markers/save",
             {
-                access_code: board.access_code,
-                map_key: key,
-                revision: markerRevision,
+                access_code: job.access_code,
+                map_key: job.map_key,
+                revision,
                 markers: rows
             }
         );
 
-        if (version !== generation) return false;
-
-        markerRevision = result.marker_revision;
-        lastSavedAt = new Date();
-        connected = true;
-
-        applySharedMarkers(result.markers);
-
-        $("marker-status").textContent =
-            "Tactical markers saved";
-
-        return true;
-
-    } catch (error) {
-        if (version === generation) {
-            failure = error.message;
-
-            markerFailure =
-                "Review the refreshed map and repeat the marker edit. " +
-                failure;
-
-            // Force a fresh marker revision before
-            // allowing another marker edit.
-            markerRevision = null;
-
-            $("marker-status").textContent =
-                failure;
+        if (
+            result.board_id !== job.board_id ||
+            result.map_key !== job.map_key ||
+            !Number.isSafeInteger(result.marker_revision)
+        ) {
+            throw new Error("Unexpected marker save response");
         }
 
-        return false;
+        job.revision = result.marker_revision;
+
+        const board = getActiveBoard();
+
+        const active = board &&
+            markerJobKey(board, context.mapKey()) === key;
+
+        if (active) {
+            markerRevision = result.marker_revision;
+        }
+
+        // Do not remove edits made during the request.
+        if (job.sequence === sequence) {
+            markerJobs.delete(key);
+
+            if (active) {
+                applySharedMarkers(result.markers);
+
+                $("marker-status").textContent =
+                    "Tactical markers saved";
+            }
+        }
+
+        markerRetryDelay = 1000;
+        lastSavedAt = new Date();
+        markerFailure = null;
+        connected = true;
+
+        refresh = true;
+
+    } catch (error) {
+        if (error.status === 409) {
+            // Never overwrite another member's
+            // newer marker revision automatically.
+            job.conflict = true;
+
+            markerFailure =
+                "Another member changed the markers. " +
+                "Your pending marker edits were not confirmed.";
+
+            const discard = window.confirm(
+                "Another member changed the markers. " +
+                "Discard your unconfirmed marker edits " +
+                "and reload the latest shared markers?"
+            );
+
+            if (discard) {
+                markerJobs.delete(key);
+
+                if (!currentMarkerJob()) {
+                    markerRevision = null;
+                }
+
+                markerFailure = null;
+                refresh = true;
+            }
+
+        } else if (
+            [400, 401, 403, 404, 413, 415, 422]
+                .includes(error.status)
+        ) {
+            job.conflict = true;
+
+            markerFailure =
+                "Marker save rejected: " + error.message;
+
+        } else {
+            markerFailure =
+                "Marker save not confirmed. Retrying: " +
+                error.message;
+
+            retry = true;
+
+            markerRetryDelay = Math.min(
+                markerRetryDelay * 2,
+                30000
+            );
+        }
 
     } finally {
         markerSaving = false;
+
         updateStatus();
 
-        if (isShared()) {
-            await refreshSharedMap();
+        if (
+            Array.from(markerJobs.values())
+                .some(job => !job.conflict)
+        ) {
+            scheduleMarkerFlush(
+                retry ? markerRetryDelay : 300
+            );
         }
 
-        if (failure && version === generation) {
-            $("marker-status").textContent =
-                failure + " Review the map and try again.";
-
-            $("tile-status").textContent =
-                failure + " Review the map and try again.";
+        if (refresh && isShared()) {
+            refreshSharedMap();
         }
     }
 }

@@ -4,14 +4,14 @@ import {
     canPaintShared,
     changeSharedMap,
     saveSharedTerritory
-} from "./sync.mjs?v=7";
+} from "./sync.mjs?v=8";
 
 import {
     initMarkers,
     handleMarkerClick,
     refreshMarkers,
     setMarkerTool
-} from "./markers.mjs?v=7";
+} from "./markers.mjs?v=8";
 
 const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg',asset=path=>new URL(path,import.meta.url).href;
 const state={goldrush:{},dunerush:{},islandGoldrush:{},clamTournament:{}},history=Object.fromEntries(Object.keys(state).map(k=>[k,[]]));let theme='sandy',day=1;let data,mode=new URLSearchParams(location.search).get('mode')==='dunerush'?'dunerush':'goldrush',brush=1,zoom=1,svg,selected=null,storage=true;const nodes=new Map(),viewport=$('map-viewport'),stage=$('map-stage');

@@ -272,13 +272,17 @@ async function postBoard(
         JSON.stringify(payload)
     );
 
-    form.append(
-        "files[0]",
-        new Blob([png], {
-            type: "image/png"
-        }),
-        filename
+    const imageBytes = new Uint8Array(png);
+
+    const imageFile = new File(
+        [imageBytes],
+        filename,
+        { type: "image/png" }
     );
+
+    form.append("files[0]", imageFile);
+
+    console.log("Uploading PNG:", imageFile.size, "bytes");
 
     const response = await fetch(
         "https://discord.com/api/v10/channels/" +
@@ -305,7 +309,22 @@ async function postBoard(
         );
     }
 
-    return await response.json();
+    const message = await response.json();
+
+    console.log(
+        "Discord attachments:",
+        JSON.stringify(
+            (message.attachments || []).map(a => ({
+                filename: a.filename,
+                size: a.size,
+                content_type: a.content_type,
+                width: a.width,
+                height: a.height
+            }))
+        )
+    );
+
+    return message;
 }
 
 async function generateBoard(

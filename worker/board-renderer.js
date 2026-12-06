@@ -73,9 +73,17 @@ export async function renderBoard(
             throw new Error("Map rendering failed");
         }
 
-        return await map.screenshot({
-            type: "png"
+        const screenshot = await map.screenshot({
+            type: "png",
+            encoding: "binary"
         });
+
+        const png = new Uint8Array(screenshot);
+
+        console.log("PNG size:", png.byteLength);
+        console.log("PNG signature:", Array.from(png.slice(0, 8)));
+
+        return png;
 
     } finally {
         await browser.close();

@@ -3,15 +3,23 @@ import {
     request
 } from "./boards.mjs?v=4";
 
+import {
+    applySharedMarkers,
+    resetSharedMarkers,
+    refreshMarkers
+} from "./markers.mjs";
+
 let context = null;
 let generation = 0;
 let loading = false;
 let saving = false;
 let ready = false;
+let markerRevision = null;
 
 function status(text) {
     document.getElementById("board-status").textContent = text;
     document.getElementById("save-status").textContent = text;
+    document.getElementById("marker-status").textContent = text;
 }
 
 export function isShared() {
@@ -50,17 +58,25 @@ export function changeSharedMap() {
     generation++;
     ready = false;
     loading = false;
+    markerRevision = null;
 
     context.resetHistory();
+    resetSharedMarkers();
 
     if (!isShared()) {
         context.restoreLocal();
+        refreshMarkers();
+
+        document.getElementById("marker-status").textContent =
+            "Markers saved on this device.";
+
         return;
     }
 
     context.showDefaults();
 
     status("Loading shared map...");
+
     refreshSharedMap();
 }
 
@@ -89,19 +105,24 @@ export async function refreshSharedMap() {
 
         if (
             result.board_id !== board.board_id ||
-            result.map_key !== key
+            result.map_key !== key ||
+            !Number.isSafeInteger(result.marker_revision)
         ) {
             throw new Error("Unexpected board response");
         }
 
         context.applyTerritories(result.territories);
 
+        if (markerRevision !== result.marker_revision) {
+            applySharedMarkers(result.markers);
+            markerRevision = result.marker_revision;
+        }
+
         ready = true;
 
         status("Alliance map synchronized");
 
     } catch (error) {
-
         if (version !== generation) return;
 
         ready = false;
@@ -111,7 +132,6 @@ export async function refreshSharedMap() {
         console.error("Map sync:", error.message);
 
     } finally {
-
         if (version === generation) {
             loading = false;
         }
@@ -143,9 +163,7 @@ export async function saveSharedTerritory(tile, teamId) {
             }
         );
 
-        if (version !== generation) {
-            return false;
-        }
+        if (version !== generation) return false;
 
         context.applyTerritory(
             tile.id,
@@ -157,26 +175,96 @@ export async function saveSharedTerritory(tile, teamId) {
         return true;
 
     } catch (error) {
-
         if (version === generation) {
             ready = false;
-
             status("Save not confirmed · retrying");
-
-            console.error(
-                "Territory save:",
-                error.message
-            );
+            console.error(error.message);
         }
 
         return false;
 
     } finally {
-
         saving = false;
 
         if (isShared()) {
             refreshSharedMap();
+        }
+    }
+}
+
+export async function saveSharedMarkers(records) {
+    const board = getActiveBoard();
+
+    if (
+        !board ||
+        !canEditShared() ||
+        markerRevision === null
+    ) {
+        return false;
+    }
+
+    const version = generation;
+    const key = context.mapKey();
+
+    const rows = Object.entries(records).map(
+        ([tileId, marker]) => ({
+            tile_id: String(tileId),
+            marker_type: marker.type,
+            priority: marker.type === "target"
+                ? marker.priority
+                : null
+        })
+    );
+
+    saving = true;
+
+    status("Saving tactical markers...");
+
+    let failure = null;
+
+    try {
+        const result = await request(
+            "/boards/markers/save",
+            {
+                access_code: board.access_code,
+                map_key: key,
+                revision: markerRevision,
+                markers: rows
+            }
+        );
+
+        if (version !== generation) return false;
+
+        markerRevision = result.marker_revision;
+
+        applySharedMarkers(result.markers);
+
+        status("Tactical markers saved");
+
+        return true;
+
+    } catch (error) {
+        if (version === generation) {
+            ready = false;
+            failure = error.message;
+            status(failure);
+        }
+
+        return false;
+
+    } finally {
+        saving = false;
+
+        if (isShared()) {
+            await refreshSharedMap();
+        }
+
+        if (failure && version === generation) {
+            document.getElementById("marker-status").textContent =
+                failure + " Review the map and try again.";
+
+            document.getElementById("tile-status").textContent =
+                failure + " Review the map and try again.";
         }
     }
 }

@@ -1,3 +1,9 @@
+import {
+    isShared,
+    canEditShared,
+    saveSharedMarkers
+} from "./sync.mjs?v=1";
+
 const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
 
@@ -16,6 +22,7 @@ const history = Object.fromEntries(
     KEYS.map(key => [key, []])
 );
 
+let sharedMarkers = {};
 let tool = "paint";
 let visible = true;
 let context = null;
@@ -26,7 +33,11 @@ for (const key of KEYS) {
             localStorage.getItem("gr-markers:v1:" + key)
         );
 
-        if (saved && typeof saved === "object") {
+        if (
+            saved &&
+            typeof saved === "object" &&
+            !Array.isArray(saved)
+        ) {
             markers[key] = saved;
         }
     } catch {}
@@ -47,17 +58,19 @@ function currentKey() {
 }
 
 function currentMarkers() {
-    return markers[currentKey()];
+    return isShared()
+        ? sharedMarkers
+        : markers[currentKey()];
 }
 
-function targets() {
-    return Object.entries(currentMarkers())
+function targets(records = currentMarkers()) {
+    return Object.entries(records)
         .filter(([, marker]) => marker.type === "target")
         .sort((a, b) => a[1].priority - b[1].priority);
 }
 
-function normalizePriorities() {
-    targets().forEach(([, marker], index) => {
+function normalizePriorities(records) {
+    targets(records).forEach(([, marker], index) => {
         marker.priority = index + 1;
     });
 }
@@ -74,20 +87,79 @@ function remember() {
     }
 }
 
-function save() {
+function saveLocal() {
     try {
         localStorage.setItem(
             "gr-markers:v1:" + currentKey(),
-            JSON.stringify(currentMarkers())
+            JSON.stringify(markers[currentKey()])
         );
+
+        $("marker-status").textContent =
+            "Markers saved on this device.";
+
     } catch {
         $("marker-status").textContent =
             "Markers saved in this tab only.";
+    }
+}
+
+async function editMarkers(action) {
+    if (!context) return;
+
+    if (isShared() && !canEditShared()) {
+        $("tile-status").textContent =
+            "Please wait for synchronization.";
+
         return;
     }
 
-    $("marker-status").textContent =
-        "Markers saved on this device.";
+    const next = JSON.parse(
+        JSON.stringify(currentMarkers())
+    );
+
+    action(next);
+
+    normalizePriorities(next);
+
+    if (
+        JSON.stringify(next) ===
+        JSON.stringify(currentMarkers())
+    ) {
+        return;
+    }
+
+    if (isShared()) {
+        await saveSharedMarkers(next);
+        return;
+    }
+
+    remember();
+
+    markers[currentKey()] = next;
+
+    saveLocal();
+    refreshMarkers();
+}
+
+export function applySharedMarkers(rows) {
+    const next = {};
+
+    for (const row of rows) {
+        next[row.tile_id] = {
+            type: row.marker_type,
+            priority: row.priority
+        };
+    }
+
+    sharedMarkers = next;
+
+    refreshMarkers();
+}
+
+export function resetSharedMarkers() {
+    sharedMarkers = {};
+
+    refreshMarkers();
 }
 
 export function setMarkerTool(value) {
@@ -107,43 +179,32 @@ export function handleMarkerClick(tile) {
         return false;
     }
 
-    const records = currentMarkers();
-    const previous = records[tile.id];
+    const selectedTool = tool;
 
-    if (tool === "erase" && !previous) {
-        return true;
-    }
+    editMarkers(records => {
+        const previous = records[tile.id];
 
-    if (
-        (tool === "target" && previous?.type === "target") ||
-        (tool === "red_x" && previous?.type === "red_x")
-    ) {
-        return true;
-    }
+        if (
+            selectedTool === "target" &&
+            previous?.type !== "target"
+        ) {
+            records[tile.id] = {
+                type: "target",
+                priority: targets(records).length + 1
+            };
+        }
 
-    remember();
+        if (selectedTool === "red_x") {
+            records[tile.id] = {
+                type: "red_x",
+                priority: null
+            };
+        }
 
-    if (tool === "target") {
-        records[tile.id] = {
-            type: "target",
-            priority: targets().length + 1
-        };
-    }
-
-    if (tool === "red_x") {
-        records[tile.id] = {
-            type: "red_x",
-            priority: null
-        };
-    }
-
-    if (tool === "erase") {
-        delete records[tile.id];
-    }
-
-    normalizePriorities();
-    save();
-    refreshMarkers();
+        if (selectedTool === "erase") {
+            delete records[tile.id];
+        }
+    });
 
     return true;
 }
@@ -199,11 +260,13 @@ function drawMarker(tile, record) {
         });
 
         label.textContent = record.priority;
+
         group.append(label);
     }
 
     if (record.type === "red_x") {
         const r = radius * 0.75;
+
         const path = `M${-r} ${-r} L${r} ${r}
                       M${r} ${-r} L${-r} ${r}`;
 
@@ -230,25 +293,30 @@ function drawMarker(tile, record) {
 }
 
 function moveTarget(id, direction) {
-    const ordered = targets();
-    const index = ordered.findIndex(([key]) => key === id);
-    const next = index + direction;
+    editMarkers(records => {
+        const ordered = targets(records);
 
-    if (index < 0 || next < 0 || next >= ordered.length) {
-        return;
-    }
+        const index = ordered.findIndex(
+            ([key]) => key === id
+        );
 
-    remember();
+        const next = index + direction;
 
-    [ordered[index], ordered[next]] =
-        [ordered[next], ordered[index]];
+        if (
+            index < 0 ||
+            next < 0 ||
+            next >= ordered.length
+        ) {
+            return;
+        }
 
-    ordered.forEach(([, marker], position) => {
-        marker.priority = position + 1;
+        [ordered[index], ordered[next]] =
+            [ordered[next], ordered[index]];
+
+        ordered.forEach(([, marker], position) => {
+            marker.priority = position + 1;
+        });
     });
-
-    save();
-    refreshMarkers();
 }
 
 function button(label, action, disabled = false) {
@@ -277,6 +345,7 @@ function renderPriorityList() {
         empty.textContent = "No targets marked yet.";
 
         list.append(empty);
+
         return;
     }
 
@@ -286,9 +355,11 @@ function renderPriorityList() {
         );
 
         const row = document.createElement("div");
+
         row.className = "target-row";
 
         const number = document.createElement("span");
+
         number.className = "target-number";
         number.textContent = marker.priority;
 
@@ -300,6 +371,7 @@ function renderPriorityList() {
                 const node = context.nodes.get(tile.id);
 
                 node?.group.focus();
+
                 node?.group.scrollIntoView({
                     behavior: "smooth",
                     block: "center",
@@ -327,16 +399,15 @@ function renderPriorityList() {
         down.title = "Decrease priority";
 
         const remove = button("×", () => {
-            remember();
-            delete currentMarkers()[id];
-            normalizePriorities();
-            save();
-            refreshMarkers();
+            editMarkers(records => {
+                delete records[id];
+            });
         });
 
         remove.title = "Remove target";
 
         row.append(number, name, up, down, remove);
+
         list.append(row);
     });
 }
@@ -345,12 +416,16 @@ export function refreshMarkers() {
     if (!context) return;
 
     for (const tile of context.map().tiles) {
-        drawMarker(tile, currentMarkers()[tile.id]);
+        drawMarker(
+            tile,
+            currentMarkers()[tile.id]
+        );
     }
 
     renderPriorityList();
 
     $("undo-marker").disabled =
+        isShared() ||
         !history[currentKey()].length;
 
     $("clear-markers").disabled =
@@ -373,6 +448,8 @@ export function initMarkers(options) {
     };
 
     $("undo-marker").onclick = () => {
+        if (isShared()) return;
+
         const key = currentKey();
         const previous = history[key].pop();
 
@@ -380,22 +457,26 @@ export function initMarkers(options) {
 
         markers[key] = JSON.parse(previous);
 
-        save();
+        saveLocal();
         refreshMarkers();
     };
 
     $("clear-markers").onclick = () => {
-        if (!Object.keys(currentMarkers()).length) return;
-
-        if (!confirm("Clear all tactical markers on this map?")) {
+        if (!Object.keys(currentMarkers()).length) {
             return;
         }
 
-        remember();
-        markers[currentKey()] = {};
+        const warning = isShared()
+            ? "Clear all tactical markers for everyone on this alliance map?"
+            : "Clear all tactical markers on this map?";
 
-        save();
-        refreshMarkers();
+        if (!confirm(warning)) return;
+
+        editMarkers(records => {
+            for (const id of Object.keys(records)) {
+                delete records[id];
+            }
+        });
     };
 
     setMarkerTool("paint");

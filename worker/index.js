@@ -1,4 +1,5 @@
 import mapLayout from "../map-layout.json";
+
 const APPLICATION_ID = "1578962170446745790";
 
 const PUBLIC_KEY =
@@ -15,11 +16,6 @@ const MAP_KEYS = [
     "clamTournament"
 ];
 
-
-// ==========================================
-// GENERAL UTILITIES
-// ==========================================
-
 function json(data, status = 200) {
     return Response.json(data, {
         status,
@@ -31,7 +27,9 @@ function json(data, status = 200) {
 
 function hexToBytes(hex) {
     return Uint8Array.from(
-        hex.match(/.{2}/g).map(byte => parseInt(byte, 16))
+        hex.match(/.{2}/g).map(
+            byte => parseInt(byte, 16)
+        )
     );
 }
 
@@ -40,19 +38,16 @@ function generateCode(prefix, length = 16) {
         new Uint8Array(length)
     );
 
-    const hex = Array.from(bytes)
+    return prefix + "-" + Array.from(bytes)
         .map(byte => byte.toString(16).padStart(2, "0"))
-        .join("");
-
-    return prefix + "-" + hex.toUpperCase();
+        .join("")
+        .toUpperCase();
 }
 
 async function hashCode(code) {
-    const normalized = code.trim().toUpperCase();
-
     const digest = await crypto.subtle.digest(
         "SHA-256",
-        encoder.encode(normalized)
+        encoder.encode(code.trim().toUpperCase())
     );
 
     return Array.from(new Uint8Array(digest))
@@ -60,10 +55,7 @@ async function hashCode(code) {
         .join("");
 }
 
-
-// ==========================================
 // SUPABASE CONNECTION
-// ==========================================
 
 async function supabase(
     env,
@@ -75,12 +67,8 @@ async function supabase(
     const baseUrl = env.SUPABASE_URL?.replace(/\/+$/, "");
     const key = env.SUPABASE_SERVICE_KEY?.trim();
 
-    if (!baseUrl) {
-        throw new Error("SUPABASE_URL is missing");
-    }
-
-    if (!key) {
-        throw new Error("SUPABASE_SERVICE_KEY is missing");
+    if (!baseUrl || !key) {
+        throw new Error("Database configuration missing");
     }
 
     const headers = {
@@ -89,7 +77,6 @@ async function supabase(
         "Prefer": prefer
     };
 
-    // Support legacy service_role JWT keys.
     if (key.startsWith("eyJ")) {
         headers.Authorization = "Bearer " + key;
     }
@@ -106,27 +93,20 @@ async function supabase(
     );
 
     if (!response.ok) {
-        console.error(
-            "Supabase request failed:",
-            response.status
-        );
+        console.error("Database error:", response.status);
 
         throw new Error(
-            "Database request failed: HTTP " + response.status
+            "Database request failed: HTTP " +
+            response.status
         );
     }
 
-    if (response.status === 204) {
-        return null;
-    }
+    if (response.status === 204) return null;
 
     return response.json();
 }
 
-
-// ==========================================
 // BOARD AUTHORIZATION
-// ==========================================
 
 async function findBoard(env, accessCode) {
     if (
@@ -149,13 +129,9 @@ async function findBoard(env, accessCode) {
     return boards[0] || null;
 }
 
-
-// ==========================================
-// CREATE ALLIANCE BOARD
-// ==========================================
+// CREATE BOARD
 
 async function createBoard(request, env) {
-    // Fail closed if rate limiting is not configured.
     if (!env.BOARD_CREATE_LIMITER) {
         return json({
             error: "Board creation is not configured"
@@ -203,22 +179,15 @@ async function createBoard(request, env) {
         }
     );
 
-    const board = rows[0];
-
     return json({
         success: true,
-        board_id: board.board_id,
-        board_name: board.board_name,
+        ...rows[0],
         access_code: accessCode,
-        owner_key: ownerKey,
-        created_at: board.created_at
+        owner_key: ownerKey
     }, 201);
 }
 
-
-// ==========================================
-// JOIN ALLIANCE BOARD
-// ==========================================
+// JOIN BOARD
 
 async function joinBoard(request, env) {
     const { access_code } = await request.json();
@@ -233,16 +202,11 @@ async function joinBoard(request, env) {
 
     return json({
         success: true,
-        board_id: board.board_id,
-        board_name: board.board_name,
-        created_at: board.created_at
+        ...board
     });
 }
 
-
-// ==========================================
-// LOAD SHARED MAP DATA
-// ==========================================
+// LOAD TERRITORIES
 
 async function loadRows(env, table, filters, columns) {
     const rows = [];
@@ -262,15 +226,15 @@ async function loadRows(env, table, filters, columns) {
 
         rows.push(...page);
 
-        if (page.length < pageSize) {
-            break;
-        }
+        if (page.length < pageSize) break;
 
         offset += pageSize;
     }
 
     return rows;
 }
+
+// LOAD SHARED MAP
 
 async function loadBoard(request, env) {
     const {
@@ -296,7 +260,7 @@ async function loadBoard(request, env) {
         "board_id=eq." + board.board_id +
         "&map_key=eq." + map_key;
 
-    const [territories, markers] = await Promise.all([
+    const [territories, markerData] = await Promise.all([
         loadRows(
             env,
             "board_territories",
@@ -304,11 +268,14 @@ async function loadBoard(request, env) {
             "tile_id,team_id"
         ),
 
-        loadRows(
+        supabase(
             env,
-            "board_markers",
-            filters,
-            "tile_id,marker_type,priority"
+            "rpc/read_board_markers",
+            "POST",
+            {
+                p_board: board.board_id,
+                p_map: map_key
+            }
         )
     ]);
 
@@ -318,28 +285,20 @@ async function loadBoard(request, env) {
         board_name: board.board_name,
         map_key,
         territories,
-        markers
+        markers: markerData.markers,
+        marker_revision: markerData.revision
     });
 }
 
-
-// ==========================================
-// DATABASE HEALTH CHECK
-// ==========================================
-// ==========================================
-// SAVE SHARED TERRITORY
-// ==========================================
+// SAVE TERRITORY
 
 async function saveTerritory(request, env) {
-
     const {
         access_code,
         map_key,
         tile_id,
         team_id
     } = await request.json();
-
-    // Validate map type.
 
     if (!MAP_KEYS.includes(map_key)) {
         return json({
@@ -348,8 +307,6 @@ async function saveTerritory(request, env) {
     }
 
     const map = mapLayout.maps[map_key];
-
-    // Validate territory ID.
 
     if (
         typeof tile_id !== "string" &&
@@ -366,11 +323,9 @@ async function saveTerritory(request, env) {
 
     if (!tile) {
         return json({
-            error: "Territory does not exist on this map"
+            error: "Territory does not exist"
         }, 400);
     }
-
-    // Validate team color.
 
     if (
         !Number.isInteger(team_id) ||
@@ -381,20 +336,13 @@ async function saveTerritory(request, env) {
         }, 400);
     }
 
-    // Authorize alliance access.
-
-    const board = await findBoard(
-        env,
-        access_code
-    );
+    const board = await findBoard(env, access_code);
 
     if (!board) {
         return json({
             error: "Invalid alliance access code"
         }, 401);
     }
-
-    // Insert or update only the selected territory.
 
     const rows = await supabase(
         env,
@@ -403,9 +351,9 @@ async function saveTerritory(request, env) {
         "POST",
         {
             board_id: board.board_id,
-            map_key: map_key,
+            map_key,
             tile_id: String(tile.id),
-            team_id: team_id,
+            team_id,
             updated_at: new Date().toISOString()
         },
         "resolution=merge-duplicates,return=representation"
@@ -414,13 +362,140 @@ async function saveTerritory(request, env) {
     return json({
         success: true,
         board_id: board.board_id,
-        map_key: map_key,
+        map_key,
         tile_id: String(tile.id),
-        team_id: team_id,
+        team_id,
         updated_at: rows[0].updated_at
     });
 }
 
+// SAVE SHARED MARKERS
+
+async function saveMarkers(request, env) {
+    const {
+        access_code,
+        map_key,
+        revision,
+        markers
+    } = await request.json();
+
+    if (!MAP_KEYS.includes(map_key)) {
+        return json({
+            error: "Invalid map type"
+        }, 400);
+    }
+
+    if (
+        !Number.isSafeInteger(revision) ||
+        revision < 0
+    ) {
+        return json({
+            error: "Invalid marker revision"
+        }, 400);
+    }
+
+    const map = mapLayout.maps[map_key];
+
+    if (
+        !Array.isArray(markers) ||
+        markers.length > map.tiles.length
+    ) {
+        return json({
+            error: "Invalid marker list"
+        }, 400);
+    }
+
+    const validTiles = new Set(
+        map.tiles.map(tile => String(tile.id))
+    );
+
+    const usedTiles = new Set();
+    const priorities = [];
+
+    for (const marker of markers) {
+        if (
+            !marker ||
+            typeof marker.tile_id !== "string" ||
+            !validTiles.has(marker.tile_id) ||
+            usedTiles.has(marker.tile_id)
+        ) {
+            return json({
+                error: "Invalid or duplicate marker territory"
+            }, 400);
+        }
+
+        usedTiles.add(marker.tile_id);
+
+        if (marker.marker_type === "target") {
+            if (
+                !Number.isInteger(marker.priority) ||
+                marker.priority < 1
+            ) {
+                return json({
+                    error: "Invalid target priority"
+                }, 400);
+            }
+
+            priorities.push(marker.priority);
+
+        } else if (marker.marker_type === "red_x") {
+            if (marker.priority !== null) {
+                return json({
+                    error: "Red X cannot have a priority"
+                }, 400);
+            }
+        } else {
+            return json({
+                error: "Invalid marker type"
+            }, 400);
+        }
+    }
+
+    priorities.sort((a, b) => a - b);
+
+    if (priorities.some((value, i) => value !== i + 1)) {
+        return json({
+            error: "Target priorities must be consecutive"
+        }, 400);
+    }
+
+    const board = await findBoard(env, access_code);
+
+    if (!board) {
+        return json({
+            error: "Invalid alliance access code"
+        }, 401);
+    }
+
+    const result = await supabase(
+        env,
+        "rpc/save_board_markers",
+        "POST",
+        {
+            p_board: board.board_id,
+            p_map: map_key,
+            p_revision: revision,
+            p_markers: markers
+        }
+    );
+
+    if (result.conflict) {
+        return json({
+            error: "Another member changed the markers. Try again.",
+            conflict: true
+        }, 409);
+    }
+
+    return json({
+        success: true,
+        board_id: board.board_id,
+        map_key,
+        marker_revision: result.revision,
+        markers
+    });
+}
+
+// DATABASE HEALTH
 
 async function healthCheck(env) {
     await supabase(
@@ -435,10 +510,7 @@ async function healthCheck(env) {
     });
 }
 
-
-// ==========================================
-// BOARD API ROUTER
-// ==========================================
+// API ROUTER
 
 async function handleBoardAPI(request, env, path) {
     try {
@@ -464,9 +536,14 @@ async function handleBoardAPI(request, env, path) {
             }, 415);
         }
 
+        const maxSize =
+            path === "/boards/markers/save"
+                ? 262144
+                : 4096;
+
         const rawBody = await request.text();
 
-        if (encoder.encode(rawBody).length > 4096) {
+        if (encoder.encode(rawBody).length > maxSize) {
             return json({
                 error: "Request too large"
             }, 413);
@@ -492,32 +569,30 @@ async function handleBoardAPI(request, env, path) {
             }, 400);
         }
 
-        const validatedRequest = new Request(request.url, {
-            method: "POST",
-            headers: request.headers,
-            body: rawBody
-        });
+        const validatedRequest = new Request(
+            request.url,
+            {
+                method: "POST",
+                headers: request.headers,
+                body: rawBody
+            }
+        );
 
         switch (path) {
             case "/boards/create":
-                return await createBoard(
-                    validatedRequest, env
-                );
+                return await createBoard(validatedRequest, env);
 
             case "/boards/join":
-                return await joinBoard(
-                    validatedRequest, env
-                );
+                return await joinBoard(validatedRequest, env);
 
             case "/boards/load":
-                return await loadBoard(
-                    validatedRequest, env
-                );
+                return await loadBoard(validatedRequest, env);
 
             case "/boards/territory/save":
-                return await saveTerritory(
-                    validatedRequest, env
-                );
+                return await saveTerritory(validatedRequest, env);
+
+            case "/boards/markers/save":
+                return await saveMarkers(validatedRequest, env);
 
             default:
                 return json({
@@ -526,19 +601,15 @@ async function handleBoardAPI(request, env, path) {
         }
 
     } catch (error) {
-        console.error("Board API error:", error.message);
+        console.error("Board API:", error.message);
 
         return json({
-            error: "Server or database request failed",
-            description: error.message
+            error: "Server or database request failed"
         }, 500);
     }
 }
 
-
-// ==========================================
 // DISCORD SIGNATURE VERIFICATION
-// ==========================================
 
 async function verifyDiscordRequest(request, body) {
     const signature = request.headers.get(
@@ -549,9 +620,11 @@ async function verifyDiscordRequest(request, body) {
         "X-Signature-Timestamp"
     );
 
-    if (!signature || !timestamp) return false;
-
-    if (!/^[0-9a-f]{128}$/i.test(signature)) {
+    if (
+        !signature ||
+        !timestamp ||
+        !/^[0-9a-f]{128}$/i.test(signature)
+    ) {
         return false;
     }
 
@@ -570,16 +643,12 @@ async function verifyDiscordRequest(request, body) {
             hexToBytes(signature),
             encoder.encode(timestamp + body)
         );
-
     } catch {
         return false;
     }
 }
 
-
-// ==========================================
-// EXISTING MAP LINK RESPONSE
-// ==========================================
+// MAP LINK RESPONSE
 
 function mapResponse(mode) {
     const buttons = [];
@@ -626,10 +695,7 @@ function mapResponse(mode) {
     });
 }
 
-
-// ==========================================
 // DISCORD INTERACTIONS
-// ==========================================
 
 async function handleDiscord(request) {
     if (request.method !== "POST") {
@@ -662,7 +728,6 @@ async function handleDiscord(request) {
 
     if (interaction.type === 2) {
         switch (interaction.data.name) {
-
             case "ping":
                 return json({
                     type: 4,
@@ -710,35 +775,26 @@ async function handleDiscord(request) {
     });
 }
 
-
-// ==========================================
-// MAIN CLOUDFLARE WORKER
-// ==========================================
+// MAIN WORKER
 
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         const path = url.pathname;
 
-        if (
-            request.method === "GET" &&
-            path === "/"
-        ) {
+        if (request.method === "GET" && path === "/") {
             return json({
                 status: "online",
                 application: "Goldrush Maps",
                 application_id: APPLICATION_ID,
                 map: MAP_URL,
-                version: "2.0"
+                version: "2.1"
             });
         }
 
         if (path === "/interactions") {
             return handleDiscord(request);
         }
-
-        // Supports Discord proxy mappings that
-        // preserve or remove the /api prefix.
 
         const apiPath = path.startsWith("/api/")
             ? path.slice(4)

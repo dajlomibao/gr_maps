@@ -1,13 +1,13 @@
 import {
     getActiveBoard,
     request
-} from "./boards.mjs?v=7";
+} from "./boards.mjs?v=9";
 
 import {
     applySharedMarkers,
     resetSharedMarkers,
     refreshMarkers
-} from "./markers.mjs?v=10";
+} from "./markers.mjs?v=12";
 
 const $ = id => document.getElementById(id);
 

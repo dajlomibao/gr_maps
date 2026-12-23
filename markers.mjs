@@ -2,7 +2,7 @@ import {
     isShared,
     canEditShared,
     saveSharedMarkers
-} from "./sync.mjs?v=10";
+} from "./sync.mjs?v=12";
 
 const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -66,7 +66,7 @@ function currentMarkers() {
 
 function targets(records = currentMarkers()) {
     return Object.entries(records)
-        .filter(([, marker]) => marker.type === "target")
+        .filter(([, marker]) => marker.type === "target" && marker.priority > 0)
         .sort((a, b) => a[1].priority - b[1].priority);
 }
 
@@ -187,11 +187,18 @@ export function handleMarkerClick(tile) {
 
         if (
             selectedTool === "target" &&
-            previous?.type !== "target"
+            (previous?.type !== "target" || previous.priority === 0)
         ) {
             records[tile.id] = {
                 type: "target",
                 priority: targets(records).length + 1
+            };
+        }
+
+        if (selectedTool === "attack") {
+            records[tile.id] = {
+                type: "target",
+                priority: 0
             };
         }
 
@@ -238,7 +245,7 @@ function drawMarker(tile, record) {
         "pointer-events": "none"
     });
 
-    if (record.type === "target") {
+    if (record.type === "target" && record.priority > 0) {
         group.append(
             svgElement("circle", {
                 r: radius,
@@ -273,6 +280,44 @@ function drawMarker(tile, record) {
         label.textContent = record.priority;
 
         group.append(label);
+    }
+
+    if (record.type === "target" && record.priority === 0) {
+        // Two silver swords on a dark, orange-rimmed badge, with no number.
+        const badge = svgElement("g", {
+            transform: `scale(${radius / 32})`
+        });
+
+        badge.append(svgElement("circle", {
+            r: 30, fill: "#2b180f", stroke: "#ff9f43", "stroke-width": 4
+        }));
+
+        for (const angle of [-45, 45]) {
+            const sword = svgElement("g", {
+                transform: `rotate(${angle})`
+            });
+
+            sword.append(
+                svgElement("path", {
+                    d: "M0 -25 L5 -16 L3 6 L-3 6 L-5 -16 Z",
+                    fill: "#f5f5f5", stroke: "#111111",
+                    "stroke-width": 1.6, "stroke-linejoin": "round"
+                }),
+                svgElement("path", {
+                    d: "M-8 7 H8 M0 8 V19",
+                    fill: "none", stroke: "#151515",
+                    "stroke-width": 6, "stroke-linecap": "round"
+                }),
+                svgElement("path", {
+                    d: "M-8 7 H8 M0 8 V19",
+                    fill: "none", stroke: "#ffb45f",
+                    "stroke-width": 3.6, "stroke-linecap": "round"
+                })
+            );
+            badge.append(sword);
+        }
+
+        group.append(badge);
     }
 
     if (record.type === "red_x") {

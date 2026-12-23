@@ -4,14 +4,14 @@ import {
     canPaintShared,
     changeSharedMap,
     saveSharedTerritory
-} from "./snapshot-sync.mjs";
+} from "./snapshot-sync.mjs?v=2";
 
 import {
     initMarkers,
     handleMarkerClick,
     refreshMarkers,
     setMarkerTool
-} from "./snapshot-markers.mjs";
+} from "./snapshot-markers.mjs?v=2";
 
 const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg',asset=path=>new URL(path,import.meta.url).href;
 const state={goldrush:{},dunerush:{},islandGoldrush:{},clamTournament:{}},history=Object.fromEntries(Object.keys(state).map(k=>[k,[]]));let theme='sandy',day=1;let data,mode=new URLSearchParams(location.search).get('mode')==='dunerush'?'dunerush':'goldrush',brush=1,zoom=1,svg,selected=null,storage=true;const nodes=new Map(),viewport=$('map-viewport'),stage=$('map-stage');
@@ -291,7 +291,7 @@ window.renderSnapshot = async function(snapshot, selectedDay) {
     render();
 
     const markerModule = await import(
-        "./snapshot-markers.mjs"
+        "./snapshot-markers.mjs?v=2"
     );
 
     markerModule.applySharedMarkers(

@@ -165,9 +165,13 @@ function buildDescription(board, map, day, timestamp) {
 
     const targets = board.markers
         .filter(marker =>
-            marker.marker_type === "target"
+            marker.marker_type === "target" && marker.priority > 0
         )
         .sort((a, b) => a.priority - b.priority);
+
+    const attacks = board.markers.filter(
+        marker => marker.marker_type === "target" && marker.priority === 0
+    ).length;
 
     const redX = board.markers.filter(
         marker => marker.marker_type === "red_x"
@@ -186,6 +190,7 @@ function buildDescription(board, map, day, timestamp) {
 
     lines.push(
         "**Targets:** " + targets.length,
+        "**Attack markers:** " + attacks,
         "**Red X markers:** " + redX,
         "",
         "**Target priorities**"

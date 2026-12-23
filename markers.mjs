@@ -2,7 +2,7 @@ import {
     isShared,
     canEditShared,
     saveSharedMarkers
-} from "./sync.mjs?v=9";
+} from "./sync.mjs?v=10";
 
 const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);

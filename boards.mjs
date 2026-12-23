@@ -6,11 +6,47 @@ const $ = id => document.getElementById(id);
 
 const STORAGE_KEY = "gr-board-session:v1";
 
-const isDiscord = new URLSearchParams(
-    window.location.search
-).has("frame_id");
+// Use Discord's proxy only inside the Activity. A copied frame_id
+// on GitHub Pages must not accidentally select the Discord API.
+const isDiscord =
+    window.location.hostname.endsWith(".discordsays.com") ||
+    (window.location.hostname !== "dajlomibao.github.io" &&
+     new URLSearchParams(window.location.search).has("frame_id"));
 
-const API = "/api";
+const API = isDiscord
+    ? "/api"
+    : "https://gr-maps.dajlomibao.workers.dev/guest-api";
+
+const GUEST_STORAGE_KEY = "gr-guest-id:v1";
+const GUEST_PATTERN = /^guest_[a-f0-9]{32}$/;
+let guestId = null;
+
+// This is a device identifier, not a password. The alliance access
+// code remains the credential for every shared-board operation.
+function getGuestId() {
+    if (guestId) return guestId;
+
+    try {
+        const saved = localStorage.getItem(GUEST_STORAGE_KEY);
+        if (GUEST_PATTERN.test(saved || "")) {
+            guestId = saved;
+            return guestId;
+        }
+    } catch {}
+
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    guestId = "guest_" + Array.from(bytes, byte =>
+        byte.toString(16).padStart(2, "0")
+    ).join("");
+
+    try {
+        localStorage.setItem(GUEST_STORAGE_KEY, guestId);
+    } catch {
+        // Browsers that block storage can still use the board in this tab.
+    }
+
+    return guestId;
+}
 
 let activeBoard = null;
 let busy = false;
@@ -22,39 +58,53 @@ let busy = false;
 
 export async function request(endpoint, payload) {
 
-    if (!isDiscord) {
-        throw new Error(
-            "Alliance boards are currently available " +
-            "inside the Discord Activity only."
-        );
+    if (!isDiscord && endpoint === "/boards/create") {
+        throw new Error("Create boards inside the Discord Activity.");
     }
 
-    const response = await fetch(
-        API + endpoint,
-        {
-            method: "POST",
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let response;
 
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            cache: "no-store",
-
-            signal: AbortSignal.timeout(15000),
-
-            body: JSON.stringify(payload)
+    try {
+        response = await fetch(
+            API + endpoint,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                cache: "no-store",
+                signal: controller.signal,
+                body: JSON.stringify(isDiscord
+                    ? payload
+                    : { ...payload, guest_id: getGuestId() })
+            }
+        );
+    } catch (error) {
+        if (error.name === "AbortError") {
+            throw new Error("Board request timed out. Please try again.");
         }
-    );
+        throw new Error("Could not connect to the board server. Please try again.");
+    } finally {
+        // Keep the timeout active until a response body has been read.
+        if (!response) clearTimeout(timeout);
+    }
 
     let result;
 
     try {
         result = await response.json();
-    } catch {
+    } catch (error) {
+        if (error.name === "AbortError") {
+            throw new Error("Board request timed out. Please try again.");
+        }
         throw new Error(
             "Invalid API response (HTTP " +
             response.status + ")"
         );
+    } finally {
+        clearTimeout(timeout);
     }
 
     if (!response.ok || result.success !== true) {
@@ -159,7 +209,7 @@ function showMenu(show) {
 
 function selectTab(tab) {
 
-    const joining = tab === "join";
+    const joining = !isDiscord || tab === "join";
 
     $("board-join-form").hidden = !joining;
     $("board-create-form").hidden = joining;
@@ -221,13 +271,14 @@ function updateInterface() {
             "Local Map";
 
         $("board-status").textContent =
-            "Not connected to an alliance";
+            isDiscord ? "Not connected to an alliance"
+                : "Guest mode · Join an alliance";
 
         $("board-toggle").textContent =
             "Alliance Boards";
 
         $("discord-status").textContent =
-            "Local map mode";
+            isDiscord ? "Local map mode" : "Guest mode";
     }
 }
 
@@ -544,11 +595,15 @@ async function initialize() {
     updateInterface();
 
     if (!isDiscord) {
-
-        $("board-status").textContent =
-            "Local mode · shared boards require Discord";
-
-        return;
+        // Guests can join, view and edit the same shared boards.
+        $("board-create-tab").hidden = true;
+        $("board-create-tab").style.display = "none";
+        selectTab("join");
+        const info = $("board-guest-info");
+        if (info) {
+            info.hidden = false;
+            info.textContent = "Guest access · Guest ID: " + getGuestId();
+        }
     }
 
     const saved = readSavedBoard();

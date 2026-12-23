@@ -1,13 +1,13 @@
 import {
     getActiveBoard,
     request
-} from "./boards.mjs?v=6";
+} from "./boards.mjs?v=7";
 
 import {
     applySharedMarkers,
     resetSharedMarkers,
     refreshMarkers
-} from "./markers.mjs?v=9";
+} from "./markers.mjs?v=10";
 
 const $ = id => document.getElementById(id);
 
@@ -61,7 +61,7 @@ function persistMarkers() {
         );
     } catch {
         markerFailure =
-            "Device storage unavailable. Keep the Activity open.";
+            "Device storage unavailable. Keep this page open.";
     }
 }
 let ready = false;
@@ -162,7 +162,7 @@ function updateStatus() {
     } else if (count && !storageAvailable) {
         state = "error";
         title = count + " unsaved changes";
-        detail = "Device storage unavailable. Keep this Activity open.";
+        detail = "Device storage unavailable. Keep this page open.";
         icon = "!";
         retry = true;
 
